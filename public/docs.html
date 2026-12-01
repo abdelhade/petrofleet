@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PetroFleet API & Architecture Documentation | دليل التوثيق البرمجي والمعماري</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Mermaid.js for Diagrams -->
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+  <!-- Cairo Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700;800;900&family=Fira+Code:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Cairo', -apple-system, sans-serif; }
+    code, pre, .font-mono { font-family: 'Fira Code', monospace; }
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    .method-badge { font-family: 'Fira Code', monospace; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 6px; }
+    .method-get { background: rgba(59, 130, 246, 0.15); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.3); }
+    .method-post { background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3); }
+    .method-patch { background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3); }
+    .method-put { background: rgba(168, 85, 247, 0.15); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.3); }
+    .method-delete { background: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.3); }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex selection:bg-amber-500 selection:text-black">
+
+  <!-- SIDEBAR NAVIGATION -->
+  <aside class="w-72 bg-slate-900 border-l border-slate-800 flex flex-col fixed inset-y-0 right-0 z-40">
+    <div class="p-5 border-b border-slate-800">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-amber-500 flex items-center justify-center text-slate-950 font-bold shadow-lg shadow-amber-500/20">
+          <i data-lucide="fuel" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="font-extrabold text-sm text-white">بترو فليت | PetroFleet</h1>
+          <p class="text-[10px] text-amber-400 font-semibold font-mono">Laravel API & System Docs</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Search in endpoints -->
+    <div class="p-3 border-b border-slate-800">
+      <div class="relative">
+        <i data-lucide="search" class="w-3.5 h-3.5 absolute right-3 top-2.5 text-slate-400"></i>
+        <input type="text" id="endpoint-search" oninput="filterEndpoints(this.value)" placeholder="بحث في الـ Endpoints..." 
+          class="w-full bg-slate-950 border border-slate-800 rounded-xl pr-8 pl-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500">
+      </div>
+    </div>
+
+    <!-- Navigation Links -->
+    <nav class="flex-1 overflow-y-auto p-3 space-y-5 text-xs">
+      
+      <div>
+        <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-2 px-2">مقدمة ومعمارية</span>
+        <div class="space-y-1">
+          <a href="#section-overview" class="nav-item flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white transition">
+            <i data-lucide="layout-grid" class="w-3.5 h-3.5 text-amber-400"></i>
+            نظرة عامة على النظام
+          </a>
+          <a href="#section-architecture" class="nav-item flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white transition">
+            <i data-lucide="git-fork" class="w-3.5 h-3.5 text-blue-400"></i>
+            المعمارية والهرمية (RBAC)
+          </a>
+          <a href="#section-erd" class="nav-item flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white transition">
+            <i data-lucide="database" class="w-3.5 h-3.5 text-emerald-400"></i>
+            نموذج البيانات (Database ERD)
+          </a>
+          <a href="#section-security" class="nav-item flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white transition">
+            <i data-lucide="shield-check" class="w-3.5 h-3.5 text-purple-400"></i>
+            أمان الـ NFC ومنع الاستنساخ
+          </a>
+          <a href="#section-concurrency" class="nav-item flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white transition">
+            <i data-lucide="lock" class="w-3.5 h-3.5 text-red-400"></i>
+            التزامن و Idempotency Key
+          </a>
+        </div>
+      </div>
+
+      <div>
+        <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-2 px-2">مرجع الـ APIs (Endpoints)</span>
+        <div class="space-y-1" id="endpoint-nav-list">
+          
+          <!-- Auth -->
+          <a href="#ep-auth-login" class="nav-ep flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-slate-800 transition">
+            <span>تسجيل الدخول (Login)</span>
+            <span class="method-badge method-post">POST</span>
+          </a>
+          <a href="#ep-auth-me" class="nav-ep flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-slate-800 transition">
+            <span>بيانات المستخدم الحالي</span>
+            <span class="method-badge method-get">GET</span>
+          </a>
+
+          <!-- Super Admin -->
+          <div class="pt-2 text-[10px] font-bold text-amber-400 px-2">وحدة صاحب النظام (Super Admin)</div>
+          <a href="#ep-sa-dashboard" class="nav-ep flex items-center justify-between px-2.5 py-1 rounded-lg text-slate-400 hover:bg-slate-800 transition">
+            <span>إحصائيات النظام</span>
+            <span class="method-badge method-get">GET</span>
+          </a>
+          <a href="#ep-sa-companies" class="nav-ep flex items-center justify-between px-2.5 py-1 rounded-lg text-slate-400 hover:bg-slate-800 transition">
+            <span>إدارة وتكويد الشركات</span>
+            <span class="method-badge method-post">POST</span>
+          </a>
+          <a href="#ep-sa-deposit" class="nav-ep flex items-center justify-between px-2.5 py-1 rounded-lg text-slate-400 hover:bg-slate-800 transition">
+            <span>تغذية رصيد (Deposit)</span>
+            <span class="method-badge method-post">POST</span>
+          </a>
+          <a href="#ep-sa-stations" class="nav-ep flex items-center justify-between px-2.5 py-1 rounded-lg text-slate-400 hover:bg-slate-800 transition">
+            <span>المحطات وعمال الـ POS</span>
+            <span class="method-badge method-post">POST</span>
+          </a>
+          <a href="#ep-sa-fuel-price" class="nav-ep flex items-center justify-between px-2.5 py-1 rounded-lg text-slate-400 hover:bg-slate-800 transition">
+            <span>تحديث سعر الوقود الرسمي</span>
+            <span class="method-badge method-put">PUT</span>
+          </a>
+
+          <!-- Company Admin -->
+          <div class="pt-2 text-[10px] font-bold text-blue-400 px-2">وحدة الشركة (Company Admin)</div>
+          <a href="#ep-ca-vehicles" class="nav-ep flex items-center justify-between px-2.5 py-1 rounded-lg text-slate-400 hover:bg-slate-800 transition">
+            <span>إضافة سيارة وحصصها</span>
+            <span class="method-badge method-post">POST</span>
+          </a>
+          <a href="#ep-ca-nfc" class="nav-ep flex items-center justify-between px-2.5 py-1 rounded-lg text-slate-400 hover:bg-slate-800 transition">
+            <span>ربط وتشفير كارت NFC</span>
+            <span class="method-badge method-post">POST</span>
+          </a>
+          <a href="#ep-ca-drivers" class="nav-ep flex items-center justify-between px-2.5 py-1 rounded-lg text-slate-400 hover:bg-slate-800 transition">
+            <span>إضافة سائق وتعيين PIN</span>
+            <span class="method-badge method-post">POST</span>
+          </a>
+          <a href="#ep-ca-bulk" class="nav-ep flex items-center justify-between px-2.5 py-1 rounded-lg text-slate-400 hover:bg-slate-800 transition">
+            <span>استيراد جماعي (Bulk Excel)</span>
+            <span class="method-badge method-post">POST</span>
+          </a>
+
+          <!-- Fueling Engine -->
+          <div class="pt-2 text-[10px] font-bold text-emerald-400 px-2">محرك التموين وعامل المحطة (Fueling)</div>
+          <a href="#ep-fuel-verify" class="nav-ep flex items-center justify-between px-2.5 py-1 rounded-lg text-slate-300 bg-emerald-500/10 border border-emerald-500/20 font-bold transition">
+            <span>مسح وتحقق NFC</span>
+            <span class="method-badge method-post">POST</span>
+          </a>
+          <a href="#ep-fuel-confirm" class="nav-ep flex items-center justify-between px-2.5 py-1 rounded-lg text-slate-300 bg-emerald-500/10 border border-emerald-500/20 font-bold transition">
+            <span>تأكيد العملية وخصم الرصيد</span>
+            <span class="method-badge method-post">POST</span>
+          </a>
+
+        </div>
+      </div>
+
+      <div>
+        <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-2 px-2">التشغيل والاختبار</span>
+        <div class="space-y-1">
+          <a href="#section-setup" class="nav-item flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white transition">
+            <i data-lucide="terminal" class="w-3.5 h-3.5 text-amber-400"></i>
+            خطوات تشغيل خادم Laravel
+          </a>
+          <a href="#section-accounts" class="nav-item flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white transition">
+            <i data-lucide="users" class="w-3.5 h-3.5 text-blue-400"></i>
+            بيانات الحسابات التجريبية
+          </a>
+        </div>
+      </div>
+
+    </nav>
+
+    <div class="p-3 border-t border-slate-800 text-[10px] text-slate-500 flex justify-between items-center">
+      <span>PetroFleet Architecture Docs</span>
+      <span class="text-amber-400 font-mono">v1.0</span>
+    </div>
+  </aside>
+
+  <!-- MAIN CONTENT AREA -->
+  <main class="flex-1 mr-72 p-6 sm:p-10 max-w-5xl space-y-12">
+
+    <!-- HERO HEADER -->
+    <header class="border-b border-slate-800 pb-8">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs font-semibold mb-4">
+        <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+        <span>التوثيق الشامل لمعمارية وواجهات النظام (Laravel Edition)</span>
+      </div>
+      <h1 class="text-3xl font-black text-white tracking-tight">
+        نظام إدارة ومراقبة تموين أساطيل السيارات (PetroFleet)
+      </h1>
+      <p class="text-slate-400 text-sm mt-2 max-w-3xl leading-relaxed">
+        مرجع برمجي وهندسي كامل للمطورين وفرق العمليات يشرح تسلسل الصلاحيات الهرمي (Hierarchical RBAC)، التحقق الأمني من شرائح NFC المضادة للاستنساخ، معمارية المعاملات المالية الذرية (ACID Concurrency)، وتوثيق نقاط الاتصال (RESTful JSON API) لمشروع **Laravel**.
+      </p>
+    </header>
+
+    <!-- SECTION 1: SYSTEM OVERVIEW -->
+    <section id="section-overview" class="space-y-4">
+      <h2 class="text-xl font-bold text-white flex items-center gap-2">
+        <i data-lucide="layout-grid" class="w-5 h-5 text-amber-400"></i>
+        1. نظرة عامة على النظام (System Architecture)
+      </h2>
+      <p class="text-xs text-slate-300 leading-relaxed">
+        يتكون النظام من ثلاث طبقات أساسية تترابط عبر خادم مركزي موحد:
+      </p>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+        <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl space-y-2">
+          <div class="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-400 flex items-center justify-center font-bold">1</div>
+          <h3 class="font-bold text-white">لوحة صاحب النظام (Super Admin)</h3>
+          <p class="text-slate-400">تحكم مركزي وتكويد الشركات، تحديد نوع المحاسبة (مسبق أو آجل)، تسعير الوقود، ومراقبة المبيعات وتنبيهات الأمان.</p>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl space-y-2">
+          <div class="w-8 h-8 rounded-lg bg-blue-500/10 text-blue-400 flex items-center justify-center font-bold">2</div>
+          <h3 class="font-bold text-white">بوابة الشركة العميلة (Company Admin)</h3>
+          <p class="text-slate-400">إدارة أسطول السيارات، الحصص اليومية والشهرية، ربط شرائح NFC، تعيين أكواد PIN للسائقين، واستخراج كشوف الحساب.</p>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl space-y-2">
+          <div class="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center font-bold">3</div>
+          <h3 class="font-bold text-white">تطبيق عامل المحطة (POS Attendant)</h3>
+          <p class="text-slate-400">واجهة ميدانية سريعة لقراءة شرائح NFC، التحقق من الحصص، قفل نوع الوقود آلياً، إقرار السائق برقم PIN، وطباعة الإيصال.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: HIERARCHICAL RBAC & FLOW -->
+    <section id="section-architecture" class="space-y-4">
+      <h2 class="text-xl font-bold text-white flex items-center gap-2">
+        <i data-lucide="git-fork" class="w-5 h-5 text-blue-400"></i>
+        2. تسلسل الصلاحيات ودورة حياة عملية التموين (RBAC & Flow)
+      </h2>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 overflow-x-auto text-center">
+        <pre class="mermaid text-xs">
+sequenceDiagram
+    autonumber
+    actor Driver as السائق (Driver PIN)
+    actor Attendant as عامل المحطة (Attendant POS)
+    participant API as خادم Laravel API
+    participant DB as قاعدة البيانات (MySQL)
+    participant Admin as لوحة الشركة وصاحب النظام
+
+    Attendant->>API: 1. مسح ملصق السيارة POST /fueling/verify-tag (Tag UID + GPS)
+    API->>API: 2. التحقق من تشفير NTAG424 DNA والتحقق الجغرافي Geofence
+    API->>DB: 3. التحقق من سريان الشركة + رصيد كافٍ + الحصة المتبقية
+    API-->>Attendant: 4. إرجاع بيانات السيارة + قفل نوع الوقود + أقصى لترات متاحة
+    
+    Attendant->>Attendant: 5. إدخال عدد اللترات (حساب التكلفة آلياً)
+    Driver->>Attendant: 6. إدخال كود Driver PIN على جهاز العامل كإقرار استلام
+    
+    Attendant->>API: 7. اعتماد العملية POST /fueling/confirm (Idempotency Key, PIN, Liters)
+    API->>DB: 8. قفل صف الشركة SELECT FOR UPDATE (ACID)
+    API->>DB: 9. التحقق من صحة PIN السائق (قفل 15 دقيقة بعد 3 أخطاء)
+    API->>DB: 10. خصم الرصيد + تسجيل العملية + قيد دفتر الأستاذ (Ledger)
+    API-->>Attendant: 11. تأكيد العملية وطباعة إيصال التموين
+    API-->>Admin: 12. إشعار فوري وتحديث شاشات المراقبة اللحظية
+        </pre>
+      </div>
+    </section>
+
+    <!-- SECTION 3: DATABASE SCHEMA & ERD -->
+    <section id="section-erd" class="space-y-4">
+      <h2 class="text-xl font-bold text-white flex items-center gap-2">
+        <i data-lucide="database" class="w-5 h-5 text-emerald-400"></i>
+        3. نموذج البيانات وجداول قاعدة البيانات (Database Schema)
+      </h2>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden text-xs">
+        <div class="p-4 bg-slate-850 font-bold text-slate-300 border-b border-slate-800">
+          جدول الكيانات الأساسية (12 Table Architecture)
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-right">
+            <thead class="bg-slate-950 text-slate-400 font-bold border-b border-slate-800">
+              <tr>
+                <th class="p-3">اسم الجدول</th>
+                <th class="p-3">الحقول الرئيسية</th>
+                <th class="p-3">الغرض والوظيفة</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800 text-slate-300">
+              <tr>
+                <td class="p-3 font-mono font-bold text-amber-400">companies</td>
+                <td class="p-3 font-mono text-[11px] text-slate-400">id, name, billing_type (prepaid/postpaid), balance, credit_limit, status</td>
+                <td class="p-3">حسابات الشركات ونظام المحاسبة والرصيد المتاح والحد الائتماني.</td>
+              </tr>
+              <tr>
+                <td class="p-3 font-mono font-bold text-amber-400">stations</td>
+                <td class="p-3 font-mono text-[11px] text-slate-400">id, name, code, latitude, longitude, geofence_radius_meters, city, status</td>
+                <td class="p-3">محطات الوقود وإحداثيات GPS ونطاق السماح الجغرافي.</td>
+              </tr>
+              <tr>
+                <td class="p-3 font-mono font-bold text-amber-400">users</td>
+                <td class="p-3 font-mono text-[11px] text-slate-400">id, role (super_admin, company_admin, attendant), company_id, station_id, username, password_hash</td>
+                <td class="p-3">المستخدمون وتسلسل الصلاحيات وعزل بيانات الـ Tenants.</td>
+              </tr>
+              <tr>
+                <td class="p-3 font-mono font-bold text-amber-400">fuel_types</td>
+                <td class="p-3 font-mono text-[11px] text-slate-400">id, code, name, price_per_liter</td>
+                <td class="p-3">أنواع الوقود (80، 92، 95، سولار) والتسعير الرسمي للتر.</td>
+              </tr>
+              <tr>
+                <td class="p-3 font-mono font-bold text-amber-400">fuel_price_history</td>
+                <td class="p-3 font-mono text-[11px] text-slate-400">id, fuel_type_id, price_per_liter, effective_from, changed_by_user_id</td>
+                <td class="p-3">السجل التاريخي لأسعار الوقود لضمان ثبات العمليات السابقة.</td>
+              </tr>
+              <tr>
+                <td class="p-3 font-mono font-bold text-amber-400">vehicles</td>
+                <td class="p-3 font-mono text-[11px] text-slate-400">id, company_id, plate_number, model, fuel_type_id, max_liters_per_tx, daily_limit_liters, monthly_limit_liters</td>
+                <td class="p-3">أسطول السيارات، نوع الوقود المسموح حصراً، وحصص اللترات.</td>
+              </tr>
+              <tr>
+                <td class="p-3 font-mono font-bold text-amber-400">nfc_tags</td>
+                <td class="p-3 font-mono text-[11px] text-slate-400">id, tag_uid, encrypted_payload, vehicle_id, tag_type, status</td>
+                <td class="p-3">شرائح NFC المشفرة (NTAG 424 DNA) وربطها الحصري 1:1 بالسيارات.</td>
+              </tr>
+              <tr>
+                <td class="p-3 font-mono font-bold text-amber-400">drivers</td>
+                <td class="p-3 font-mono text-[11px] text-slate-400">id, company_id, name, pin_hash, failed_attempts, locked_until, status</td>
+                <td class="p-3">السائقون، كود الـ PIN المشفر، وحماية القفل المؤقت 15 دقيقة.</td>
+              </tr>
+              <tr>
+                <td class="p-3 font-mono font-bold text-amber-400">fuel_transactions</td>
+                <td class="p-3 font-mono text-[11px] text-slate-400">id, transaction_code, idempotency_key, company_id, station_id, vehicle_id, driver_id, liters, total_amount, gps_lat, is_flagged</td>
+                <td class="p-3">سجل عمليات التموين المنفذة وبيانات التتبع الجغرافي والـ Audit Trail.</td>
+              </tr>
+              <tr>
+                <td class="p-3 font-mono font-bold text-amber-400">ledger_entries</td>
+                <td class="p-3 font-mono text-[11px] text-slate-400">id, company_id, reference_tx_id, entry_type (credit/debit), amount, balance_after</td>
+                <td class="p-3">دفتر الأستاذ المالي (شحن رصيد دائن / تموين مدين) مع الرصيد اللحظي.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 4: SECURITY & ANTI-CLONING -->
+    <section id="section-security" class="space-y-4">
+      <h2 class="text-xl font-bold text-white flex items-center gap-2">
+        <i data-lucide="shield-check" class="w-5 h-5 text-purple-400"></i>
+        4. أمان شرائح الـ NFC ومنع الاستنساخ (NFC Anti-Cloning)
+      </h2>
+      <div class="bg-slate-900 border border-slate-800 p-5 rounded-2xl text-xs space-y-3 leading-relaxed">
+        <p class="text-slate-300">
+          تعتمد المنظومة بروتوكول رقائق <strong class="text-amber-400 font-mono">NTAG 424 DNA</strong> المدعومة بتقنية <strong>Secure Unique NFC (SUN)</strong> مع تشفير <strong>AES-128 CMAC</strong> لمنع النسخ أو الاستنساخ:
+        </p>
+        <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 font-mono text-[11px] text-emerald-400">
+          Dynamic Tap Token = Counter (3-bytes) + AES-128-CMAC(UID || Counter || MasterKey)
+        </div>
+        <ul class="list-disc list-inside space-y-1 text-slate-400">
+          <li><strong>عداد التمرير المتغير (Interaction Counter)</strong>: يزيد العداد داخلياً مع كل لمسة في الشريحة.</li>
+          <li><strong>حماية هجمات إعادة الإرسال (Replay Attack Prevention)</strong>: يرفض السيرفر أي توكن يحمل عداداً مساوياً أو أقل من آخر عملية مسجلة.</li>
+          <li><strong>التحقق السحابي السري</strong>: لا يمتلك جهاز العامل مفتاح التشفير الرئيسي؛ بل يتم التحقق حصرياً في بيئة الـ Backend المعزولة.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- SECTION 5: CONCURRENCY & IDEMPOTENCY -->
+    <section id="section-concurrency" class="space-y-4">
+      <h2 class="text-xl font-bold text-white flex items-center gap-2">
+        <i data-lucide="lock" class="w-5 h-5 text-red-400"></i>
+        5. سلامة المعاملات المالية والتزامن (Concurrency & Idempotency)
+      </h2>
+      <div class="bg-slate-900 border border-slate-800 p-5 rounded-2xl text-xs space-y-3 leading-relaxed">
+        <p class="text-slate-300">
+          لمنع خصم الرصيد المزدوج عند ضعف الإنترنت أو عند تموين سيارتين لنفس الشركة في محطتين مختلفتين في نفس اللحظة:
+        </p>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+          <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-1">
+            <span class="font-bold text-amber-400 flex items-center gap-1.5">
+              <i data-lucide="key" class="w-3.5 h-3.5"></i>
+              Idempotency-Key (UUID)
+            </span>
+            <p class="text-slate-400 text-[11px]">يولد جهاز العامل UUID فريداً للعملية؛ وإذا انقطع الاتصال وأُعيد الإرسال، يُرجع السيرفر نفس المعاملة دون تكرار الخصم.</p>
+          </div>
+          <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-1">
+            <span class="font-bold text-red-400 flex items-center gap-1.5">
+              <i data-lucide="database" class="w-3.5 h-3.5"></i>
+              Row-Level Pessimistic Lock
+            </span>
+            <p class="text-slate-400 text-[11px]">يتم تنفيذ <code>SELECT ... FOR UPDATE</code> على صف الشركة لحجز الرصيد ذرّياً حتى اكتمال القيد المالي والـ Commit.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 6: API REFERENCE ENDPOINTS -->
+    <section class="space-y-6">
+      <h2 class="text-xl font-bold text-white flex items-center gap-2">
+        <i data-lucide="code" class="w-5 h-5 text-amber-400"></i>
+        6. مرجع الـ APIs التفصيلي (Endpoints Reference)
+      </h2>
+
+      <!-- EP 1: Auth Login -->
+      <div id="ep-auth-login" class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+        <div class="p-4 bg-slate-850 flex items-center justify-between border-b border-slate-800">
+          <div class="flex items-center gap-2">
+            <span class="method-badge method-post">POST</span>
+            <span class="font-mono text-xs text-white font-bold">/api/v1/auth/login</span>
+          </div>
+          <span class="text-[11px] text-slate-400 font-semibold">المصادقة وتوليد JWT Token</span>
+        </div>
+        <div class="p-4 space-y-3 text-xs">
+          <p class="text-slate-300">تسجيل الدخول الموحد لكافة الأدوار (Super Admin, Company Admin, Attendant).</p>
+          
+          <div class="space-y-1">
+            <div class="flex justify-between text-[11px] text-slate-400"><span>Request Payload (JSON):</span></div>
+            <pre class="bg-slate-950 p-3 rounded-xl border border-slate-800 font-mono text-[11px] text-amber-300 overflow-x-auto">{
+  "username": "admin",
+  "password": "admin123"
+}</pre>
+          </div>
+
+          <div class="space-y-1">
+            <div class="flex justify-between text-[11px] text-slate-400"><span>Success Response (200 OK):</span></div>
+            <pre class="bg-slate-950 p-3 rounded-xl border border-slate-800 font-mono text-[11px] text-emerald-400 overflow-x-auto">{
+  "success": true,
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "user": {
+    "id": 1,
+    "role": "super_admin",
+    "username": "admin",
+    "full_name": "المدير التنفيذي للنظام"
+  }
+}</pre>
+          </div>
+        </div>
+      </div>
+
+      <!-- EP 2: Fueling Verify Tag -->
+      <div id="ep-fuel-verify" class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+        <div class="p-4 bg-slate-850 flex items-center justify-between border-b border-slate-800">
+          <div class="flex items-center gap-2">
+            <span class="method-badge method-post">POST</span>
+            <span class="font-mono text-xs text-white font-bold">/api/v1/fueling/verify-tag</span>
+          </div>
+          <span class="text-[11px] text-emerald-400 font-semibold">FR-4.1: مسح الشريحة والتحقق التسلسلي</span>
+        </div>
+        <div class="p-4 space-y-3 text-xs">
+          <p class="text-slate-300">يقرأ بيانات شريحة الـ NFC وإحداثيات GPS ويتحقق من سريان الشركة والرصيد والحصة ونوع الوقود.</p>
+          
+          <div class="space-y-1">
+            <span class="text-[11px] text-slate-400">Request Body:</span>
+            <pre class="bg-slate-950 p-3 rounded-xl border border-slate-800 font-mono text-[11px] text-amber-300 overflow-x-auto">{
+  "tag_uid": "NFC-424-DNA-001",
+  "gps_lat": 30.0131,
+  "gps_lng": 31.4328,
+  "station_id": 1
+}</pre>
+          </div>
+
+          <div class="space-y-1">
+            <span class="text-[11px] text-slate-400">Response (200 OK): نوع الوقود مقفل آلياً مع أقصى لترات مسموحة</span>
+            <pre class="bg-slate-950 p-3 rounded-xl border border-slate-800 font-mono text-[11px] text-emerald-400 overflow-x-auto">{
+  "success": true,
+  "data": {
+    "vehicle": {
+      "id": 1,
+      "plate_number": "ط س ر 4821",
+      "model": "تويوتا هايس ميكروباص 2023",
+      "max_liters_per_tx": 65,
+      "remaining_daily": 130
+    },
+    "company": {
+      "id": 1,
+      "name": "شركة النور للخدمات اللوجستية والنقل",
+      "billing_type": "prepaid"
+    },
+    "fuel_type": {
+      "id": 4,
+      "code": "diesel",
+      "name": "سولار",
+      "price_per_liter": 13.50,
+      "is_locked": true
+    },
+    "max_allowed_liters": 65.0,
+    "geofence": {
+      "is_within_geofence": true,
+      "distance_meters": 12.5,
+      "radius_meters": 250
+    },
+    "eligible_drivers": [
+      { "id": 1, "name": "أحمد محمود سالم", "phone": "01012345678" }
+    ]
+  }
+}</pre>
+          </div>
+        </div>
+      </div>
+
+      <!-- EP 3: Fueling Confirm -->
+      <div id="ep-fuel-confirm" class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+        <div class="p-4 bg-slate-850 flex items-center justify-between border-b border-slate-800">
+          <div class="flex items-center gap-2">
+            <span class="method-badge method-post">POST</span>
+            <span class="font-mono text-xs text-white font-bold">/api/v1/fueling/confirm</span>
+          </div>
+          <span class="text-[11px] text-emerald-400 font-semibold">FR-4.3: اعتماد العملية والخصم الذري</span>
+        </div>
+        <div class="p-4 space-y-3 text-xs">
+          <p class="text-slate-300">يتحقق من كود السائق PIN، ينفذ قفل الصف المالي، يخصم الرصيد، يسجل دفتر الأستاذ، ويبث الإشعار اللحظي.</p>
+          
+          <div class="space-y-1">
+            <span class="text-[11px] text-slate-400">Request Body:</span>
+            <pre class="bg-slate-950 p-3 rounded-xl border border-slate-800 font-mono text-[11px] text-amber-300 overflow-x-auto">{
+  "idempotency_key": "pos-8842-c9a1-4321",
+  "vehicle_id": 1,
+  "fuel_type_id": 4,
+  "liters": 40.0,
+  "driver_id": 1,
+  "driver_pin": "1234",
+  "gps_lat": 30.0131,
+  "gps_lng": 31.4328,
+  "device_id": "SUNMI-POS-V2"
+}</pre>
+          </div>
+
+          <div class="space-y-1">
+            <span class="text-[11px] text-slate-400">Response (200 OK):</span>
+            <pre class="bg-slate-950 p-3 rounded-xl border border-slate-800 font-mono text-[11px] text-emerald-400 overflow-x-auto">{
+  "success": true,
+  "message": "تمت العملية وخصم الرصيد بنجاح",
+  "transaction": {
+    "transaction_code": "TX-20261130-9981",
+    "plate_number": "ط س ر 4821",
+    "driver_name": "أحمد محمود سالم",
+    "fuel_name": "سولار",
+    "liters": 40.0,
+    "unit_price": 13.50,
+    "total_amount": 540.00,
+    "balance_after": 44460.00,
+    "is_flagged": false
+  }
+}</pre>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- SECTION 7: LARAVEL SETUP & RUNNING -->
+    <section id="section-setup" class="space-y-4">
+      <h2 class="text-xl font-bold text-white flex items-center gap-2">
+        <i data-lucide="terminal" class="w-5 h-5 text-amber-400"></i>
+        7. تشغيل مشروع Laravel والتحقق (Laravel Setup Guide)
+      </h2>
+      <div class="bg-slate-900 border border-slate-800 p-5 rounded-2xl text-xs space-y-3 font-mono">
+        <div class="text-slate-400">// 1. الانتقال لمجلد Laravel وتثبيت المفاتيح والإعدادات</div>
+        <div class="bg-slate-950 p-3 rounded-xl text-amber-300">cd d:\projects\station
+php artisan key:generate</div>
+
+        <div class="text-slate-400">// 2. ترحيل قاعدة البيانات وملء البيانات الأولية (Migrations & Seeders)</div>
+        <div class="bg-slate-950 p-3 rounded-xl text-amber-300">php artisan migrate --seed</div>
+
+        <div class="text-slate-400">// 3. تشغيل خادم التطوير (Laravel Development Server)</div>
+        <div class="bg-slate-950 p-3 rounded-xl text-emerald-400">php artisan serve --port=8000</div>
+      </div>
+    </section>
+
+    <!-- SECTION 8: DEMO ACCOUNTS -->
+    <section id="section-accounts" class="space-y-4 pb-12">
+      <h2 class="text-xl font-bold text-white flex items-center gap-2">
+        <i data-lucide="users" class="w-5 h-5 text-blue-400"></i>
+        8. بيانات الحسابات المعتمدة للفحص والتجربة
+      </h2>
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden text-xs">
+        <table class="w-full text-right">
+          <thead class="bg-slate-950 text-slate-400 font-bold border-b border-slate-800">
+            <tr>
+              <th class="p-3">الدور (Role)</th>
+              <th class="p-3">اسم المستخدم</th>
+              <th class="p-3">كلمة المرور</th>
+              <th class="p-3">ملاحظات</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-800 text-slate-300">
+            <tr>
+              <td class="p-3 font-bold text-amber-400">Super Admin</td>
+              <td class="p-3 font-mono">admin</td>
+              <td class="p-3 font-mono">admin123</td>
+              <td class="p-3">صاحب النظام - تحكم وإشراف شامل</td>
+            </tr>
+            <tr>
+              <td class="p-3 font-bold text-blue-400">Company Admin 1</td>
+              <td class="p-3 font-mono">alnoor_admin</td>
+              <td class="p-3 font-mono">password123</td>
+              <td class="p-3">شركة النور - نظام مسبق الدفع (Prepaid)</td>
+            </tr>
+            <tr>
+              <td class="p-3 font-bold text-purple-400">Company Admin 2</td>
+              <td class="p-3 font-mono">orascom_admin</td>
+              <td class="p-3 font-mono">password123</td>
+              <td class="p-3">أوراسكوم - نظام آجل (Postpaid بحد 150,000 ج.م)</td>
+            </tr>
+            <tr>
+              <td class="p-3 font-bold text-emerald-400">Attendant POS</td>
+              <td class="p-3 font-mono">attendant_tagamoa</td>
+              <td class="p-3 font-mono">station123</td>
+              <td class="p-3">عامل محطة النيل للبترول - التجمع الخامس</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    if (window.lucide) window.lucide.createIcons();
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+
+    function filterEndpoints(query) {
+      const q = query.toLowerCase().trim();
+      const items = document.querySelectorAll('.nav-ep');
+      items.forEach(el => {
+        const text = el.textContent.toLowerCase();
+        el.style.display = text.includes(q) ? 'flex' : 'none';
+      });
+    }
+  </script>
+</body>
+</html>

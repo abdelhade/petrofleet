@@ -1,0 +1,389 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Company;
+use App\Models\Vehicle;
+use App\Models\NfcTag;
+use App\Models\Driver;
+use App\Models\FuelType;
+use App\Models\FuelTransaction;
+use App\Models\LedgerEntry;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+
+class CompanyController extends Controller
+{
+    /**
+     * Company Fleet Dashboard
+     */
+    public function dashboard(Request $request)
+    {
+        $companyId = $request->tenant_company_id;
+        if (!$companyId) {
+            return response()->json(['success' => false, 'message' => 'معرّف الشركة مطلوب'], 400);
+        }
+
+        $company = Company::findOrFail($companyId);
+        $vehiclesCount = Vehicle::where('company_id', $companyId)->count();
+        $driversCount = Driver::where('company_id', $companyId)->count();
+        $nfcTagsCount = NfcTag::whereHas('vehicle', fn($q) => $q->where('company_id', $companyId))
+            ->where('status', 'active')
+            ->count();
+
+        $monthUsage = FuelTransaction::where('company_id', $companyId)
+            ->whereMonth('created_at', now()->month)
+            ->whereYear('created_at', now()->year)
+            ->where('status', 'completed')
+            ->selectRaw('COALESCE(SUM(liters), 0) as total_liters, COALESCE(SUM(total_amount), 0) as total_cost, COUNT(*) as tx_count')
+            ->first();
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'company' => $company,
+                'fleet' => [
+                    'total_vehicles' => $vehiclesCount,
+                    'total_drivers' => $driversCount,
+                    'active_nfc_tags' => $nfcTagsCount,
+                ],
+                'monthUsage' => [
+                    'total_liters_month' => (float) ($monthUsage->total_liters ?? 0),
+                    'total_cost_month' => (float) ($monthUsage->total_cost ?? 0),
+                    'total_transactions_month' => (int) ($monthUsage->tx_count ?? 0),
+                ]
+            ]
+        ]);
+    }
+
+    /**
+     * List Vehicles
+     */
+    public function vehicles(Request $request)
+    {
+        $companyId = $request->tenant_company_id;
+
+        $vehicles = Vehicle::with(['fuelType', 'nfcTag'])
+            ->where('company_id', $companyId)
+            ->withSum(['transactions as consumed_month_liters' => function ($q) {
+                $q->whereMonth('created_at', now()->month)
+                  ->whereYear('created_at', now()->year)
+                  ->where('status', 'completed');
+            }], 'liters')
+            ->orderBy('created_at', 'desc')
+            ->get()
+            ->map(function ($v) {
+                return [
+                    'id' => $v->id,
+                    'plate_number' => $v->plate_number,
+                    'model' => $v->model,
+                    'fuel_name' => $v->fuelType?->name,
+                    'fuel_code' => $v->fuelType?->code,
+                    'price_per_liter' => $v->fuelType?->price_per_liter,
+                    'tag_uid' => $v->nfcTag?->tag_uid,
+                    'max_liters_per_tx' => $v->max_liters_per_tx,
+                    'daily_limit_liters' => $v->daily_limit_liters,
+                    'monthly_limit_liters' => $v->monthly_limit_liters,
+                    'consumed_month_liters' => (float) ($v->consumed_month_liters ?? 0),
+                    'status' => $v->status,
+                ];
+            });
+
+        return response()->json(['success' => true, 'data' => $vehicles]);
+    }
+
+    /**
+     * Store Vehicle
+     */
+    public function storeVehicle(Request $request)
+    {
+        $companyId = $request->tenant_company_id;
+
+        $request->validate([
+            'plate_number' => 'required|string|max:50',
+            'model' => 'required|string|max:100',
+            'fuel_type_id' => 'required|exists:fuel_types,id',
+        ]);
+
+        return DB::transaction(function () use ($request, $companyId) {
+            $vehicle = Vehicle::create([
+                'company_id' => $companyId,
+                'plate_number' => trim($request->plate_number),
+                'model' => trim($request->model),
+                'fuel_type_id' => $request->fuel_type_id,
+                'max_liters_per_tx' => $request->max_liters_per_tx ?? 80,
+                'daily_limit_liters' => $request->daily_limit_liters ?? 150,
+                'monthly_limit_liters' => $request->monthly_limit_liters ?? 2000,
+                'status' => 'active',
+            ]);
+
+            if ($request->filled('nfc_tag_uid')) {
+                NfcTag::create([
+                    'tag_uid' => trim($request->nfc_tag_uid),
+                    'vehicle_id' => $vehicle->id,
+                    'tag_type' => 'NTAG424_DNA',
+                    'status' => 'active',
+                ]);
+            }
+
+            return response()->json(['success' => true, 'message' => 'تم إضافة السيارة بنجاح', 'vehicleId' => $vehicle->id]);
+        });
+    }
+
+    /**
+     * Pair NFC Tag to Vehicle
+     */
+    public function pairNfcTag(Request $request, $id)
+    {
+        $companyId = $request->tenant_company_id;
+        $request->validate(['tag_uid' => 'required|string']);
+
+        $vehicle = Vehicle::where('id', $id)->where('company_id', $companyId)->firstOrFail();
+        $tagUid = trim($request->tag_uid);
+
+        // Check if assigned to another active vehicle
+        $existing = NfcTag::where('tag_uid', $tagUid)
+            ->where('status', 'active')
+            ->where('vehicle_id', '!=', $vehicle->id)
+            ->first();
+
+        if ($existing) {
+            return response()->json([
+                'success' => false,
+                'message' => 'شريحة الـ NFC هذه مرتبطة بالفعل بسيارة أخرى نشطة'
+            ], 400);
+        }
+
+        // Unpair previous tag for this vehicle
+        NfcTag::where('vehicle_id', $vehicle->id)->update(['vehicle_id' => null, 'status' => 'revoked']);
+
+        NfcTag::updateOrCreate(
+            ['tag_uid' => $tagUid],
+            [
+                'vehicle_id' => $vehicle->id,
+                'tag_type' => $request->tag_type ?? 'NTAG424_DNA',
+                'status' => 'active',
+            ]
+        );
+
+        return response()->json(['success' => true, 'message' => 'تم ربط وتشفير كارت الـ NFC بالسيارة بنجاح']);
+    }
+
+    /**
+     * List Drivers
+     */
+    public function drivers(Request $request)
+    {
+        $companyId = $request->tenant_company_id;
+
+        $drivers = Driver::with('whitelistedVehicles')
+            ->withCount('transactions as total_trips')
+            ->where('company_id', $companyId)
+            ->orderBy('id', 'desc')
+            ->get()
+            ->map(function ($d) {
+                return [
+                    'id' => $d->id,
+                    'name' => $d->name,
+                    'phone' => $d->phone,
+                    'national_id' => $d->national_id,
+                    'failed_attempts' => $d->failed_attempts,
+                    'locked_until' => $d->locked_until,
+                    'is_locked' => $d->locked_until && $d->locked_until > now(),
+                    'whitelisted_vehicle_ids' => $d->whitelistedVehicles->pluck('id')->toArray(),
+                    'total_trips' => $d->total_trips,
+                    'status' => $d->status,
+                ];
+            });
+
+        return response()->json(['success' => true, 'data' => $drivers]);
+    }
+
+    /**
+     * Store Driver
+     */
+    public function storeDriver(Request $request)
+    {
+        $companyId = $request->tenant_company_id;
+
+        $request->validate([
+            'name' => 'required|string|max:150',
+            'pin' => ['required', 'regex:/^\d{4,6}$/'],
+        ]);
+
+        return DB::transaction(function () use ($request, $companyId) {
+            $driver = Driver::create([
+                'company_id' => $companyId,
+                'name' => trim($request->name),
+                'phone' => $request->phone,
+                'national_id' => $request->national_id,
+                'pin_hash' => Hash::make((string) $request->pin),
+                'status' => 'active',
+            ]);
+
+            if (is_array($request->whitelisted_vehicle_ids) && count($request->whitelisted_vehicle_ids) > 0) {
+                $driver->whitelistedVehicles()->sync($request->whitelisted_vehicle_ids);
+            }
+
+            return response()->json(['success' => true, 'message' => 'تم إضافة السائق وتشفير كود PIN بنجاح', 'driverId' => $driver->id]);
+        });
+    }
+
+    /**
+     * Reset Driver PIN & Unlock
+     */
+    public function resetDriverPin(Request $request, $id)
+    {
+        $companyId = $request->tenant_company_id;
+        $request->validate(['pin' => ['required', 'regex:/^\d{4,6}$/']]);
+
+        $driver = Driver::where('id', $id)->where('company_id', $companyId)->firstOrFail();
+        $driver->pin_hash = Hash::make((string) $request->pin);
+        $driver->failed_attempts = 0;
+        $driver->locked_until = null;
+        $driver->save();
+
+        return response()->json(['success' => true, 'message' => 'تم تحديث كود PIN السائق وإلغاء القفل المؤقت']);
+    }
+
+    /**
+     * Transactions Log for Company
+     */
+    public function transactions(Request $request)
+    {
+        $companyId = $request->tenant_company_id;
+
+        $transactions = FuelTransaction::with(['station', 'attendant', 'vehicle', 'driver', 'fuelType'])
+            ->where('company_id', $companyId)
+            ->orderBy('created_at', 'desc')
+            ->limit((int) ($request->limit ?? 50))
+            ->get()
+            ->map(function ($tx) {
+                return [
+                    'id' => $tx->id,
+                    'transaction_code' => $tx->transaction_code,
+                    'created_at' => $tx->created_at,
+                    'station_name' => $tx->station?->name,
+                    'plate_number' => $tx->vehicle?->plate_number,
+                    'vehicle_model' => $tx->vehicle?->model,
+                    'driver_name' => $tx->driver?->name,
+                    'fuel_type_name' => $tx->fuelType?->name,
+                    'liters' => $tx->liters,
+                    'unit_price' => $tx->unit_price,
+                    'total_amount' => $tx->total_amount,
+                ];
+            });
+
+        return response()->json(['success' => true, 'data' => $transactions]);
+    }
+
+    /**
+     * Financial Ledger Log for Company
+     */
+    public function ledger(Request $request)
+    {
+        $companyId = $request->tenant_company_id;
+
+        $ledger = LedgerEntry::with(['transaction', 'creator'])
+            ->where('company_id', $companyId)
+            ->orderBy('created_at', 'desc')
+            ->get()
+            ->map(function ($l) {
+                return [
+                    'id' => $l->id,
+                    'created_at' => $l->created_at,
+                    'entry_type' => $l->entry_type,
+                    'amount' => $l->amount,
+                    'balance_after' => $l->balance_after,
+                    'description' => $l->description,
+                    'transaction_code' => $l->transaction?->transaction_code,
+                ];
+            });
+
+        return response()->json(['success' => true, 'data' => $ledger]);
+    }
+
+    /**
+     * Bulk Import Vehicles & Drivers via Excel / JSON
+     */
+    public function bulkImport(Request $request)
+    {
+        $companyId = $request->tenant_company_id;
+        $vehicles = $request->input('vehicles', []);
+        $drivers = $request->input('drivers', []);
+
+        return DB::transaction(function () use ($companyId, $vehicles, $drivers) {
+            $importedVehicles = 0;
+            $importedDrivers = 0;
+
+            if (is_array($vehicles) && count($vehicles) > 0) {
+                $fuels = FuelType::all();
+                $fuelMap = [];
+                foreach ($fuels as $f) {
+                    $fuelMap[strtolower($f->code)] = $f->id;
+                    $fuelMap[strtolower($f->name)] = $f->id;
+                }
+                $defaultFuelId = $fuels->first()?->id;
+
+                foreach ($vehicles as $v) {
+                    if (empty($v['plate_number'])) {
+                        continue;
+                    }
+                    $plate = trim($v['plate_number']);
+                    $fuelKey = strtolower($v['fuel_type'] ?? 'diesel');
+                    $fuelTypeId = $fuelMap[$fuelKey] ?? $defaultFuelId;
+
+                    $vehicle = Vehicle::updateOrCreate(
+                        ['company_id' => $companyId, 'plate_number' => $plate],
+                        [
+                            'model' => $v['model'] ?? 'سيارة أسطول',
+                            'fuel_type_id' => $fuelTypeId,
+                            'max_liters_per_tx' => $v['max_liters_per_tx'] ?? 80,
+                            'daily_limit_liters' => $v['daily_limit_liters'] ?? 150,
+                            'monthly_limit_liters' => $v['monthly_limit_liters'] ?? 2000,
+                            'status' => 'active',
+                        ]
+                    );
+                    $importedVehicles++;
+
+                    if (!empty($v['nfc_tag_uid'])) {
+                        $tagUid = trim($v['nfc_tag_uid']);
+                        NfcTag::updateOrCreate(
+                            ['tag_uid' => $tagUid],
+                            [
+                                'vehicle_id' => $vehicle->id,
+                                'tag_type' => 'NTAG424_DNA',
+                                'status' => 'active',
+                            ]
+                        );
+                    }
+                }
+            }
+
+            if (is_array($drivers) && count($drivers) > 0) {
+                foreach ($drivers as $d) {
+                    if (empty($d['name']) || empty($d['pin'])) {
+                        continue;
+                    }
+                    Driver::create([
+                        'company_id' => $companyId,
+                        'name' => trim($d['name']),
+                        'national_id' => $d['national_id'] ?? null,
+                        'phone' => $d['phone'] ?? null,
+                        'pin_hash' => Hash::make((string) $d['pin']),
+                        'status' => 'active',
+                    ]);
+                    $importedDrivers++;
+                }
+            }
+
+            return response()->json([
+                'success' => true,
+                'message' => "تم الاستيراد بنجاح: {$importedVehicles} سيارة و {$importedDrivers} سائق",
+                'importedVehicles' => $importedVehicles,
+                'importedDrivers' => $importedDrivers,
+            ]);
+        });
+    }
+}
