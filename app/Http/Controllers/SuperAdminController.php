@@ -10,6 +10,10 @@ use App\Models\FuelPriceHistory;
 use App\Models\FuelTransaction;
 use App\Models\LedgerEntry;
 use App\Models\Vehicle;
+use App\Models\AuditLog;
+use App\Models\PosDevice;
+use App\Services\TransactionService;
+use App\Services\AuditService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -103,7 +107,7 @@ class SuperAdminController extends Controller
                 'status' => 'active',
             ]);
 
-            User::create([
+            User::createWithCredentials([
                 'role' => 'company_admin',
                 'company_id' => $company->id,
                 'username' => trim($request->admin_username),
@@ -124,6 +128,14 @@ class SuperAdminController extends Controller
                 ]);
             }
 
+            AuditService::record(
+                $request,
+                'company.created',
+                'company',
+                $company->id,
+                ['name' => $company->name, 'billing_type' => $company->billing_type]
+            );
+
             return response()->json([
                 'success' => true,
                 'message' => 'تم إنشاء الشركة وتكويد حساب مدير الأسطول بنجاح',
@@ -137,7 +149,14 @@ class SuperAdminController extends Controller
      */
     public function updateCompany(Request $request, $id)
     {
+        $request->validate([
+            'status' => 'nullable|in:active,suspended',
+            'billing_type' => 'nullable|in:prepaid,postpaid',
+            'credit_limit' => 'nullable|numeric|min:0',
+        ]);
+
         $company = Company::findOrFail($id);
+        $before = $company->only(['status', 'billing_type', 'credit_limit']);
 
         if ($request->has('status')) {
             $company->status = $request->status;
@@ -150,6 +169,13 @@ class SuperAdminController extends Controller
         }
 
         $company->save();
+        AuditService::record(
+            $request,
+            'company.updated',
+            'company',
+            $company->id,
+            ['before' => $before, 'after' => $company->only(['status', 'billing_type', 'credit_limit'])]
+        );
 
         return response()->json(['success' => true, 'message' => 'تم تحديث بيانات الشركة بنجاح']);
     }
@@ -179,6 +205,14 @@ class SuperAdminController extends Controller
                 'description' => $request->description ?? 'إيداع نقدي / تحويل بنكي لتغذية الرصيد',
                 'created_by' => $request->user()->id,
             ]);
+
+            AuditService::record(
+                $request,
+                'company.balance_deposit',
+                'company',
+                $company->id,
+                ['amount' => (float) $request->amount, 'balance_after' => $newBalance]
+            );
 
             return response()->json([
                 'success' => true,
@@ -225,7 +259,58 @@ class SuperAdminController extends Controller
             'status' => 'active',
         ]);
 
+        AuditService::record(
+            $request,
+            'station.created',
+            'station',
+            $station->id,
+            ['code' => $station->code]
+        );
+
         return response()->json(['success' => true, 'message' => 'تم إضافة المحطة بنجاح', 'stationId' => $station->id]);
+    }
+
+    public function updateStation(Request $request, $id)
+    {
+        $request->validate([
+            'name' => 'nullable|string|max:150',
+            'latitude' => 'nullable|numeric|between:-90,90',
+            'longitude' => 'nullable|numeric|between:-180,180',
+            'geofence_radius_meters' => 'nullable|integer|min:1|max:100000',
+            'city' => 'nullable|string|max:100',
+            'address' => 'nullable|string|max:255',
+            'status' => 'nullable|in:active,inactive,suspended',
+        ]);
+
+        $station = Station::findOrFail($id);
+        $before = $station->only([
+            'name', 'latitude', 'longitude', 'geofence_radius_meters',
+            'city', 'address', 'status',
+        ]);
+        $station->fill($request->only([
+            'name', 'latitude', 'longitude', 'geofence_radius_meters',
+            'city', 'address', 'status',
+        ]));
+        $station->save();
+
+        AuditService::record(
+            $request,
+            'station.updated',
+            'station',
+            $station->id,
+            [
+                'before' => $before,
+                'after' => $station->only([
+                    'name', 'latitude', 'longitude', 'geofence_radius_meters',
+                    'city', 'address', 'status',
+                ]),
+            ]
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'تم تحديث بيانات المحطة بنجاح',
+        ]);
     }
 
     /**
@@ -240,7 +325,7 @@ class SuperAdminController extends Controller
             'full_name' => 'required|string',
         ]);
 
-        $attendant = User::create([
+        $attendant = User::createWithCredentials([
             'role' => 'attendant',
             'station_id' => $request->station_id,
             'username' => trim($request->username),
@@ -250,7 +335,175 @@ class SuperAdminController extends Controller
             'status' => 'active',
         ]);
 
+        AuditService::record(
+            $request,
+            'attendant.created',
+            'user',
+            $attendant->id,
+            ['station_id' => $attendant->station_id]
+        );
+
         return response()->json(['success' => true, 'message' => 'تم إنشاء حساب عامل المحطة بنجاح', 'attendantId' => $attendant->id]);
+    }
+
+    public function stationDevices(Request $request, $id)
+    {
+        $station = Station::findOrFail($id);
+        $devices = PosDevice::where('station_id', $station->id)
+            ->orderByDesc('created_at')
+            ->get();
+
+        return response()->json(['success' => true, 'data' => $devices]);
+    }
+
+    public function storeStationDevice(Request $request, $id)
+    {
+        $station = Station::findOrFail($id);
+        $request->validate([
+            'device_code' => 'required|string|max:100|unique:pos_devices,device_code',
+            'name' => 'required|string|max:150',
+            'device_type' => 'nullable|string|max:50',
+        ]);
+
+        $device = PosDevice::create([
+            'station_id' => $station->id,
+            'device_code' => trim($request->device_code),
+            'name' => trim($request->name),
+            'device_type' => $request->device_type ?? 'POS',
+            'status' => 'active',
+            'created_at' => now(),
+        ]);
+
+        AuditService::record(
+            $request,
+            'pos_device.created',
+            'pos_device',
+            $device->id,
+            ['station_id' => $station->id, 'device_code' => $device->device_code]
+        );
+
+        return response()->json(['success' => true, 'message' => 'تم اعتماد جهاز POS بنجاح', 'data' => $device]);
+    }
+
+    public function updateStationDevice(Request $request, $stationId, $deviceId)
+    {
+        $request->validate([
+            'name' => 'nullable|string|max:150',
+            'device_type' => 'nullable|string|max:50',
+            'status' => 'nullable|in:active,inactive,suspended',
+        ]);
+
+        $device = PosDevice::where('id', $deviceId)
+            ->where('station_id', $stationId)
+            ->firstOrFail();
+        $before = $device->only(['name', 'device_type', 'status']);
+        $device->fill($request->only(['name', 'device_type', 'status']));
+        $device->save();
+
+        AuditService::record(
+            $request,
+            'pos_device.updated',
+            'pos_device',
+            $device->id,
+            ['before' => $before, 'after' => $device->only(['name', 'device_type', 'status'])]
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'تم تحديث جهاز POS بنجاح',
+        ]);
+    }
+
+    public function users(Request $request)
+    {
+        $query = User::with(['company', 'station'])->orderBy('id');
+
+        if ($request->filled('role')) {
+            $query->where('role', $request->role);
+        }
+        if ($request->filled('company_id')) {
+            $query->where('company_id', (int) $request->company_id);
+        }
+        if ($request->filled('station_id')) {
+            $query->where('station_id', (int) $request->station_id);
+        }
+        if ($request->filled('search')) {
+            $search = trim((string) $request->search);
+            $query->where(function ($q) use ($search) {
+                $q->where('username', 'like', "%{$search}%")
+                    ->orWhere('full_name', 'like', "%{$search}%");
+            });
+        }
+
+        return response()->json(['success' => true, 'data' => $query->paginate(25)]);
+    }
+
+    public function updateUser(Request $request, $id)
+    {
+        $request->validate([
+            'status' => 'nullable|in:active,suspended',
+            'full_name' => 'nullable|string|max:150',
+            'phone' => 'nullable|string|max:50',
+        ]);
+
+        $user = User::findOrFail($id);
+        $before = $user->only(['full_name', 'phone', 'status']);
+
+        $user->fill($request->only(['full_name', 'phone', 'status']));
+        $user->syncLegacyAuthenticationColumns();
+        $user->save();
+
+        AuditService::record(
+            $request,
+            'user.updated',
+            'user',
+            $user->id,
+            ['before' => $before, 'after' => $user->only(['full_name', 'phone', 'status'])]
+        );
+
+        return response()->json(['success' => true, 'message' => 'تم تحديث المستخدم بنجاح']);
+    }
+
+    public function resetUserPassword(Request $request, $id)
+    {
+        $request->validate([
+            'password' => 'required|string|min:8',
+        ]);
+
+        $user = User::findOrFail($id);
+        $user->password_hash = Hash::make((string) $request->password);
+        $user->password = $user->password_hash;
+        $user->password_changed_at = now();
+        $user->syncLegacyAuthenticationColumns();
+        $user->save();
+        $user->tokens()->delete();
+
+        AuditService::record(
+            $request,
+            'user.password_reset',
+            'user',
+            $user->id,
+            ['force_logout' => true]
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'تم إعادة تعيين كلمة المرور وإلغاء جلسات المستخدم',
+        ]);
+    }
+
+    public function auditLogs(Request $request)
+    {
+        $query = AuditLog::with('user')->orderByDesc('created_at');
+
+        if ($request->filled('entity_type')) {
+            $query->where('entity_type', $request->entity_type);
+        }
+        if ($request->filled('action')) {
+            $query->where('action', 'like', '%' . trim((string) $request->action) . '%');
+        }
+
+        return response()->json(['success' => true, 'data' => $query->paginate(50)]);
     }
 
     /**
@@ -294,6 +547,14 @@ class SuperAdminController extends Controller
                 'effective_from' => now(),
                 'changed_by_user_id' => $request->user()->id,
             ]);
+
+            AuditService::record(
+                $request,
+                'fuel_price.updated',
+                'fuel_type',
+                $fuel->id,
+                ['price_per_liter' => (float) $request->price_per_liter]
+            );
 
             return response()->json(['success' => true, 'message' => 'تم تحديث سعر الوقود الرسمي وتسجيله في السجل التاريخي']);
         });
@@ -339,5 +600,46 @@ class SuperAdminController extends Controller
         });
 
         return response()->json(['success' => true, 'data' => $transactions]);
+    }
+
+    public function reverseTransaction(Request $request, $id)
+    {
+        $request->validate([
+            'reason' => 'required|string|max:255',
+        ]);
+
+        try {
+            $result = TransactionService::reverse(
+                $request,
+                (int) $id,
+                trim($request->reason)
+            );
+        } catch (\RuntimeException $e) {
+            return response()->json([
+                'success' => false,
+                'code' => 'REVERSAL_NOT_ALLOWED',
+                'message' => $e->getMessage(),
+            ], 409);
+        }
+
+        return response()->json([
+            'success' => true,
+            'is_replay' => $result['is_replay'],
+            'message' => 'تم عكس المعاملة وإضافة قيد التعويض بنجاح',
+            'balance_after' => $result['balance_after'] ?? $result['transaction']->company?->balance,
+            'transaction_id' => $result['transaction']->id,
+        ]);
+    }
+
+    public function reconciliation(Request $request)
+    {
+        $request->validate([
+            'company_id' => 'required|exists:companies,id',
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'data' => TransactionService::reconciliation((int) $request->company_id),
+        ]);
     }
 }

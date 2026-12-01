@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AuthController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -8,8 +9,58 @@ Route::get('/', function () {
 
 Route::get('/login', function () {
     return view('login');
-});
+})->name('login');
+
+Route::post('/login', [AuthController::class, 'webLogin'])->middleware('throttle:10,1');
 
 Route::get('/dashboard', function () {
     return view('dashboard');
+})->middleware(['auth', 'permission:transaction.view']);
+
+Route::middleware('auth')->group(function () {
+    Route::middleware(['role:super_admin', 'permission:admin.manage'])->prefix('admin')->group(function () {
+        Route::view('/companies', 'crud.resource', ['title' => 'إدارة الشركات', 'resource' => 'companies']);
+        Route::view('/stations', 'crud.resource', ['title' => 'إدارة المحطات', 'resource' => 'stations']);
+        Route::view('/users', 'crud.resource', ['title' => 'إدارة المستخدمين', 'resource' => 'users']);
+        Route::view('/vehicles', 'crud.resource', ['title' => 'إدارة المركبات', 'resource' => 'vehicles']);
+        Route::view('/drivers', 'crud.resource', ['title' => 'إدارة السائقين', 'resource' => 'drivers']);
+        Route::view('/fuel-types', 'crud.resource', ['title' => 'أنواع الوقود والأسعار', 'resource' => 'fuel-types']);
+        Route::view('/audit-logs', 'crud.resource', ['title' => 'سجل التدقيق', 'resource' => 'audit-logs']);
+    });
+
+    Route::middleware([
+        'role:company_admin,super_admin',
+        'permission:company.manage',
+        'scope.tenant',
+    ])->prefix('company')->group(function () {
+        Route::view('/vehicles', 'crud.resource', ['title' => 'مركبات الشركة', 'resource' => 'vehicles']);
+        Route::view('/drivers', 'crud.resource', ['title' => 'سائقو الشركة', 'resource' => 'drivers']);
+        Route::view('/cards', 'crud.resource', ['title' => 'بطاقات NFC', 'resource' => 'cards']);
+        Route::view('/wallet', 'crud.resource', ['title' => 'محفظة الشركة', 'resource' => 'wallet']);
+        Route::view('/transactions', 'crud.resource', ['title' => 'معاملات الشركة', 'resource' => 'transactions']);
+    });
+
+    Route::middleware([
+        'role:attendant,worker,station_admin,super_admin',
+        'permission:worker.operate',
+    ])->prefix('station')->group(function () {
+        Route::view('/dashboard', 'crud.resource', ['title' => 'لوحة المحطة', 'resource' => 'station-dashboard']);
+        Route::view('/workers', 'crud.resource', ['title' => 'عمال المحطة', 'resource' => 'station-workers']);
+        Route::view('/devices', 'crud.resource', ['title' => 'أجهزة POS', 'resource' => 'station-devices']);
+    });
+
+    Route::middleware([
+        'role:attendant,worker,station_admin,super_admin',
+        'permission:worker.operate',
+    ])->prefix('worker')->group(function () {
+        Route::view('/shift', 'crud.resource', ['title' => 'الشيفت وPOS', 'resource' => 'worker-shift']);
+        Route::view('/history', 'crud.resource', ['title' => 'سجل العامل', 'resource' => 'worker-history']);
+    });
+
+    Route::post('/logout', function () {
+        Illuminate\Support\Facades\Auth::guard('web')->logout();
+        request()->session()->invalidate();
+        request()->session()->regenerateToken();
+        return redirect('/login');
+    });
 });

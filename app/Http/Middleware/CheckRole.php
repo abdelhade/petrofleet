@@ -18,7 +18,7 @@ class CheckRole
     {
         $user = $request->user();
 
-        if (!$user || !in_array($user->role, $roles)) {
+        if (!$user || !$user->hasAnyRole($roles)) {
             return response()->json([
                 'success' => false,
                 'message' => 'ليس لديك صلاحية للوصول (الصلاحيات المطلوبة: ' . implode(', ', $roles) . ')'

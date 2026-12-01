@@ -49,4 +49,9 @@ class Vehicle extends Model
     {
         return $this->belongsToMany(Driver::class, 'driver_vehicle_whitelist', 'vehicle_id', 'driver_id');
     }
+
+    public function policy()
+    {
+        return $this->hasOne(VehiclePolicy::class, 'vehicle_id');
+    }
 }

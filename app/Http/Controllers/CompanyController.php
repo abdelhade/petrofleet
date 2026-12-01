@@ -9,6 +9,10 @@ use App\Models\Driver;
 use App\Models\FuelType;
 use App\Models\FuelTransaction;
 use App\Models\LedgerEntry;
+use App\Models\VehiclePolicy;
+use App\Models\NfcTagHistory;
+use App\Services\AuditService;
+use App\Services\TransactionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -131,6 +135,48 @@ class CompanyController extends Controller
         });
     }
 
+    public function updateVehicle(Request $request, $id)
+    {
+        $companyId = $request->tenant_company_id;
+        $request->validate([
+            'model' => 'nullable|string|max:100',
+            'fuel_type_id' => 'nullable|exists:fuel_types,id',
+            'max_liters_per_tx' => 'nullable|numeric|min:0.5',
+            'daily_limit_liters' => 'nullable|numeric|min:0',
+            'monthly_limit_liters' => 'nullable|numeric|min:0',
+            'status' => 'nullable|in:active,suspended',
+        ]);
+
+        $vehicle = Vehicle::where('id', $id)
+            ->where('company_id', $companyId)
+            ->firstOrFail();
+        $before = $vehicle->only([
+            'model', 'fuel_type_id', 'max_liters_per_tx',
+            'daily_limit_liters', 'monthly_limit_liters', 'status',
+        ]);
+        $vehicle->fill($request->only([
+            'model', 'fuel_type_id', 'max_liters_per_tx',
+            'daily_limit_liters', 'monthly_limit_liters', 'status',
+        ]));
+        $vehicle->save();
+
+        AuditService::record(
+            $request,
+            'vehicle.updated',
+            'vehicle',
+            $vehicle->id,
+            ['before' => $before, 'after' => $vehicle->only([
+                'model', 'fuel_type_id', 'max_liters_per_tx',
+                'daily_limit_liters', 'monthly_limit_liters', 'status',
+            ])]
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'تم تحديث بيانات المركبة بنجاح',
+        ]);
+    }
+
     /**
      * Pair NFC Tag to Vehicle
      */
@@ -168,6 +214,127 @@ class CompanyController extends Controller
         );
 
         return response()->json(['success' => true, 'message' => 'تم ربط وتشفير كارت الـ NFC بالسيارة بنجاح']);
+    }
+
+    public function cards(Request $request)
+    {
+        $companyId = $request->tenant_company_id;
+        $cards = NfcTag::with(['vehicle'])
+            ->whereHas('vehicle', fn ($q) => $q->where('company_id', $companyId))
+            ->orderByDesc('created_at')
+            ->paginate((int) ($request->limit ?? 50));
+
+        return response()->json(['success' => true, 'data' => $cards]);
+    }
+
+    public function updateCard(Request $request, $id)
+    {
+        $companyId = $request->tenant_company_id;
+        $request->validate([
+            'status' => 'required|in:active,suspended,revoked,lost,replaced',
+            'reason' => 'nullable|string|max:255',
+            'replacement_tag_uid' => 'required_if:status,replaced|string|max:100',
+        ]);
+
+        $tag = NfcTag::where('id', $id)
+            ->whereHas('vehicle', fn ($q) => $q->where('company_id', $companyId))
+            ->firstOrFail();
+
+        return DB::transaction(function () use ($request, $tag) {
+            $oldVehicleId = $tag->vehicle_id;
+
+            if ($request->status === 'replaced') {
+                $replacementUid = trim((string) $request->replacement_tag_uid);
+                $taken = NfcTag::where('tag_uid', $replacementUid)
+                    ->where('id', '!=', $tag->id)
+                    ->where('status', 'active')
+                    ->exists();
+                if ($taken) {
+                    return response()->json([
+                        'success' => false,
+                        'code' => 'TAG_ALREADY_ASSIGNED',
+                        'message' => 'شريحة الاستبدال مرتبطة بالفعل بمركبة',
+                    ], 409);
+                }
+
+                $tag->status = 'replaced';
+                $tag->vehicle_id = null;
+                $tag->save();
+
+                $replacement = NfcTag::updateOrCreate(
+                    ['tag_uid' => $replacementUid],
+                    [
+                        'vehicle_id' => $oldVehicleId,
+                        'tag_type' => 'NTAG424_DNA',
+                        'status' => 'active',
+                    ]
+                );
+            } else {
+                $tag->status = $request->status;
+                $tag->save();
+                $replacement = null;
+            }
+
+            NfcTagHistory::create([
+                'nfc_tag_id' => $tag->id,
+                'tag_uid' => $tag->tag_uid,
+                'vehicle_id' => $oldVehicleId,
+                'action' => $request->status,
+                'performed_by' => $request->user()->id,
+                'reason' => $request->reason,
+                'created_at' => now(),
+            ]);
+
+            AuditService::record(
+                $request,
+                'nfc_card.status_changed',
+                'nfc_tag',
+                $tag->id,
+                ['status' => $request->status, 'reason' => $request->reason]
+            );
+
+            return response()->json([
+                'success' => true,
+                'message' => 'تم تحديث حالة بطاقة NFC',
+                'replacement_tag_id' => $replacement?->id,
+            ]);
+        });
+    }
+
+    public function updateVehiclePolicy(Request $request, $id)
+    {
+        $companyId = $request->tenant_company_id;
+        $request->validate([
+            'allowed_stations' => 'nullable|array',
+            'allowed_stations.*' => 'integer',
+            'allowed_days' => 'nullable|array',
+            'allowed_days.*' => 'integer|between:0,6',
+            'allowed_time_from' => 'nullable|date_format:H:i',
+            'allowed_time_to' => 'nullable|date_format:H:i',
+            'status' => 'nullable|in:active,suspended',
+        ]);
+
+        $vehicle = Vehicle::where('id', $id)->where('company_id', $companyId)->firstOrFail();
+        $policy = VehiclePolicy::updateOrCreate(
+            ['vehicle_id' => $vehicle->id],
+            [
+                'allowed_stations' => $request->input('allowed_stations'),
+                'allowed_days' => $request->input('allowed_days'),
+                'allowed_time_from' => $request->input('allowed_time_from'),
+                'allowed_time_to' => $request->input('allowed_time_to'),
+                'status' => $request->input('status', 'active'),
+            ]
+        );
+
+        AuditService::record(
+            $request,
+            'vehicle_policy.updated',
+            'vehicle',
+            $vehicle->id,
+            ['allowed_stations' => $policy->allowed_stations, 'allowed_days' => $policy->allowed_days]
+        );
+
+        return response()->json(['success' => true, 'message' => 'تم تحديث سياسة المركبة بنجاح', 'data' => $policy]);
     }
 
     /**
@@ -244,6 +411,14 @@ class CompanyController extends Controller
         $driver->locked_until = null;
         $driver->save();
 
+        AuditService::record(
+            $request,
+            'driver.pin_reset',
+            'driver',
+            $driver->id,
+            ['company_id' => $companyId]
+        );
+
         return response()->json(['success' => true, 'message' => 'تم تحديث كود PIN السائق وإلغاء القفل المؤقت']);
     }
 
@@ -302,6 +477,33 @@ class CompanyController extends Controller
             });
 
         return response()->json(['success' => true, 'data' => $ledger]);
+    }
+
+    public function wallet(Request $request)
+    {
+        $companyId = $request->tenant_company_id;
+        if (!$companyId) {
+            return response()->json(['success' => false, 'message' => 'معرّف الشركة مطلوب'], 400);
+        }
+
+        $company = Company::findOrFail($companyId);
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'company' => [
+                    'id' => $company->id,
+                    'name' => $company->name,
+                    'billing_type' => $company->billing_type,
+                    'balance' => (float) $company->balance,
+                    'credit_limit' => (float) $company->credit_limit,
+                    'available' => $company->billing_type === 'prepaid'
+                        ? (float) $company->balance
+                        : (float) $company->balance + (float) $company->credit_limit,
+                ],
+                'reconciliation' => TransactionService::reconciliation((int) $companyId),
+            ],
+        ]);
     }
 
     /**

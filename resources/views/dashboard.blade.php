@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>PETROFLEET | لوحة التشغيل</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
@@ -26,30 +27,6 @@
         </div>
       </a>
 
-      <!-- Role Switcher -->
-      <div class="flex items-center gap-1 bg-neutral-100 p-1 rounded-xl border border-neutral-200 overflow-x-auto">
-        <button onclick="switchRole('admin')" id="btn-role-admin"
-          class="role-btn px-3 py-1.5 text-xs rounded-lg font-bold transition flex items-center gap-1.5 bg-[#0047AB] text-white whitespace-nowrap">
-          <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i>
-          <span>صاحب النظام</span>
-        </button>
-        <button onclick="switchRole('alnoor')" id="btn-role-alnoor"
-          class="role-btn px-3 py-1.5 text-xs rounded-lg font-bold transition flex items-center gap-1.5 text-neutral-700 hover:bg-white whitespace-nowrap">
-          <i data-lucide="building-2" class="w-3.5 h-3.5"></i>
-          <span>شركة النور</span>
-        </button>
-        <button onclick="switchRole('orascom')" id="btn-role-orascom"
-          class="role-btn px-3 py-1.5 text-xs rounded-lg font-bold transition flex items-center gap-1.5 text-neutral-700 hover:bg-white whitespace-nowrap">
-          <i data-lucide="briefcase" class="w-3.5 h-3.5"></i>
-          <span>أوراسكوم</span>
-        </button>
-        <button onclick="switchRole('attendant')" id="btn-role-attendant"
-          class="role-btn px-3 py-1.5 text-xs rounded-lg font-bold transition flex items-center gap-1.5 text-neutral-700 hover:bg-white whitespace-nowrap">
-          <i data-lucide="smartphone" class="w-3.5 h-3.5"></i>
-          <span>POS العامل</span>
-        </button>
-      </div>
-
       <!-- Minimal Actions -->
       <div class="flex items-center gap-1.5">
         <a href="/presentation.html" target="_blank" title="العرض التقديمي"
@@ -65,10 +42,13 @@
           <i data-lucide="bell" class="w-4 h-4"></i>
           <span id="notification-badge" class="hidden absolute -top-1 -right-1 w-4 h-4 bg-amber-600 text-white rounded-full text-[10px] flex items-center justify-center font-bold">0</span>
         </button>
-        <a href="/" onclick="localStorage.removeItem('petrofleet_token');" title="خروج"
+        <form method="POST" action="/logout" onsubmit="handleLogout(event)">
+          @csrf
+          <button type="submit" title="تسجيل الخروج"
           class="p-2 rounded-xl bg-neutral-100 hover:bg-red-50 text-neutral-700 hover:text-red-700 border border-neutral-200 transition">
           <i data-lucide="log-out" class="w-4 h-4"></i>
-        </a>
+          </button>
+        </form>
       </div>
 
     </div>

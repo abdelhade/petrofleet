@@ -15,9 +15,9 @@ class ScopeTenantCompany
     {
         $user = $request->user();
 
-        if ($user->role === 'company_admin') {
+        if ($user->hasRole('company_admin')) {
             $request->merge(['tenant_company_id' => $user->company_id]);
-        } elseif ($user->role === 'super_admin') {
+        } elseif ($user->hasRole('super_admin')) {
             $companyId = $request->input('company_id') ?? $request->query('company_id');
             $request->merge(['tenant_company_id' => $companyId ? (int) $companyId : null]);
         }

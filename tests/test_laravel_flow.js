@@ -31,6 +31,16 @@ async function testLaravelFlow() {
   const attToken = attRes.token;
   console.log(`✓ Attendant authenticated (Station ID: ${attRes.user.station_id})`);
 
+  await fetch(`${BASE_URL}/worker/shift/start`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+      'Authorization': `Bearer ${attToken}`
+    },
+    body: JSON.stringify({ device_code: 'POS-DEMO-001', opening_cash: 0 })
+  }).then(r => r.json());
+
   // Test 3: NFC Tag Verification (FR-4.1)
   console.log('\n3. Testing FR-4.1: NFC Tag Verification on Laravel...');
   const tagRes = await fetch(`${BASE_URL}/fueling/verify-tag`, {
@@ -42,6 +52,7 @@ async function testLaravelFlow() {
     },
     body: JSON.stringify({
       tag_uid: 'NFC-424-DNA-001',
+      device_code: 'POS-DEMO-001',
       gps_lat: 30.0131,
       gps_lng: 31.4328
     })

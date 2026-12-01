@@ -55,3 +55,15 @@ php artisan serve --port=8000
 cd d:\projects\station
 node tests/test_laravel_flow.js
 ```
+
+## 5. الأدوار والصلاحيات
+
+يستخدم المشروع مكتبة **Spatie Laravel Permission** لإدارة RBAC. بعد تثبيت الاعتماديات، أنشئ جداول المكتبة وحمّل الأدوار والصلاحيات وحسابات التجربة:
+
+```powershell
+composer install
+php artisan migrate --force
+php artisan db:seed
+```
+
+الأدوار والصلاحيات معرفة في `database/seeders/DatabaseSeeder.php`. حماية المسارات تعتمد على أدوار وصلاحيات Spatie في Middleware، بينما يستمر `company_id` و`station_id` بتحديد نطاق بيانات كل مستخدم.

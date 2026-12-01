@@ -29,6 +29,12 @@ class FuelTransaction extends Model
         'device_id',
         'status',
         'created_at',
+        'completed_at',
+        'reversed_by',
+        'reversed_at',
+        'reversal_reason',
+        'reversal_of_transaction_id',
+        'currency',
     ];
 
     protected $casts = [

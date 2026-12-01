@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>تسجيل الدخول | PETROFLEET</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
@@ -58,6 +59,12 @@
           </div>
         </div>
 
+        <div id="mfa-code-container" class="hidden">
+          <label for="mfa-code" class="block text-xs font-bold text-neutral-700 mb-1.5">رمز المصادقة الثنائية</label>
+          <input type="text" id="mfa-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"
+            class="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-4 py-3 text-sm text-neutral-900 focus:outline-none focus:bg-white focus:border-[#0047AB] transition">
+        </div>
+
         <button type="submit" id="submit-btn"
           class="w-full py-3.5 rounded-xl bg-[#0047AB] hover:bg-neutral-900 text-white font-bold text-sm transition flex items-center justify-center gap-2">
           <span id="btn-text">دخول</span>
@@ -68,23 +75,24 @@
         </button>
       </form>
 
-      <!-- Minimal Quick Access Pills -->
+      @if(app()->environment('local', 'testing'))
       <div class="pt-4 border-t border-neutral-100 space-y-2.5">
         <span class="text-[11px] font-bold text-neutral-400 block">دخول سريع للتجربة:</span>
         <div class="grid grid-cols-2 gap-2 text-xs">
-          <button type="button" onclick="quickLogin('admin', 'admin123', 'admin')" class="py-2 px-3 rounded-xl bg-neutral-50 hover:bg-neutral-900 hover:text-white border border-neutral-200 font-bold text-neutral-800 transition">
+          <button type="button" onclick="quickLogin('admin', 'admin123')" class="py-2 px-3 rounded-xl bg-neutral-50 hover:bg-neutral-900 hover:text-white border border-neutral-200 font-bold text-neutral-800 transition">
             صاحب النظام
           </button>
-          <button type="button" onclick="quickLogin('alnoor_admin', 'password123', 'alnoor')" class="py-2 px-3 rounded-xl bg-neutral-50 hover:bg-[#0047AB] hover:text-white border border-neutral-200 font-bold text-neutral-800 transition">
+          <button type="button" onclick="quickLogin('alnoor_admin', 'password123')" class="py-2 px-3 rounded-xl bg-neutral-50 hover:bg-[#0047AB] hover:text-white border border-neutral-200 font-bold text-neutral-800 transition">
             شركة النور
           </button>
-          <button type="button" onclick="quickLogin('orascom_admin', 'password123', 'orascom')" class="py-2 px-3 rounded-xl bg-neutral-50 hover:bg-amber-600 hover:text-white border border-neutral-200 font-bold text-neutral-800 transition">
+          <button type="button" onclick="quickLogin('orascom_admin', 'password123')" class="py-2 px-3 rounded-xl bg-neutral-50 hover:bg-amber-600 hover:text-white border border-neutral-200 font-bold text-neutral-800 transition">
             أوراسكوم (آجل)
           </button>
-          <button type="button" onclick="quickLogin('attendant_tagamoa', 'station123', 'attendant')" class="py-2 px-3 rounded-xl bg-neutral-50 hover:bg-neutral-900 hover:text-white border border-neutral-200 font-bold text-neutral-800 transition">
+          <button type="button" onclick="quickLogin('attendant_tagamoa', 'station123')" class="py-2 px-3 rounded-xl bg-neutral-50 hover:bg-neutral-900 hover:text-white border border-neutral-200 font-bold text-neutral-800 transition">
             عامل المحطة (POS)
           </button>
         </div>
+        @endif
       </div>
 
     </div>
@@ -144,26 +152,39 @@
       }
     }
 
-    async function executeLogin(username, password, personaKey = 'admin') {
+    async function executeLogin(username, password) {
       setLoading(true);
       try {
-        const response = await fetch('/api/v1/auth/login', {
+        const response = await fetch('/login', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-          body: JSON.stringify({ username, password })
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
+          },
+          body: JSON.stringify({
+            username,
+            password,
+            mfa_code: document.getElementById('mfa-code').value
+          })
         });
         const data = await response.json();
         if (response.ok && data.success) {
           showAlert('تم تسجيل الدخول بنجاح', true);
           localStorage.setItem('petrofleet_token', data.token);
           localStorage.setItem('petrofleet_user', JSON.stringify(data.user));
-          localStorage.setItem('petrofleet_persona', personaKey);
-          setTimeout(() => { window.location.href = '/dashboard'; }, 350);
+          localStorage.removeItem('petrofleet_persona');
+          window.location.href = '/dashboard';
         } else {
+          if (data.code === 'MFA_REQUIRED') {
+            const mfaContainer = document.getElementById('mfa-code-container');
+            mfaContainer.classList.remove('hidden');
+            document.getElementById('mfa-code').focus();
+          }
           showAlert(data.message || 'بيانات الدخول غير صحيحة');
         }
       } catch (err) {
-        showAlert('تعذر الاتصال بالخادم');
+        showAlert('تعذر إكمال تسجيل الدخول، يرجى المحاولة مرة أخرى');
       } finally {
         setLoading(false);
       }
@@ -173,17 +194,13 @@
       e.preventDefault();
       const username = document.getElementById('username').value.trim();
       const password = document.getElementById('password').value;
-      let personaKey = 'admin';
-      if (username === 'alnoor_admin') personaKey = 'alnoor';
-      else if (username === 'orascom_admin') personaKey = 'orascom';
-      else if (username === 'attendant_tagamoa') personaKey = 'attendant';
-      executeLogin(username, password, personaKey);
+      executeLogin(username, password);
     }
 
-    function quickLogin(username, password, personaKey) {
+    function quickLogin(username, password) {
       document.getElementById('username').value = username;
       document.getElementById('password').value = password;
-      executeLogin(username, password, personaKey);
+      executeLogin(username, password);
     }
   </script>
 </body>

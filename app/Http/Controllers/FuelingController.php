@@ -10,6 +10,9 @@ use App\Models\LedgerEntry;
 use App\Models\NfcTag;
 use App\Models\Station;
 use App\Models\Vehicle;
+use App\Models\WorkerShift;
+use App\Models\PosDevice;
+use App\Models\PosRejection;
 use App\Services\HaversineService;
 use App\Services\NfcCryptoService;
 use Illuminate\Http\Request;
@@ -30,6 +33,38 @@ class FuelingController extends Controller
         $attendantStationId = $request->user()->station_id ?? $request->input('station_id');
         if (!$attendantStationId) {
             return response()->json(['success' => false, 'message' => 'حساب العامل غير مرتبط بأي محطة وقود'], 400);
+        }
+
+        if ($request->user()->hasAnyRole(['attendant', 'worker'])) {
+            $activeShift = WorkerShift::where('worker_id', $request->user()->id)
+                ->where('station_id', $attendantStationId)
+                ->where('status', 'active')
+                ->whereNull('ended_at')
+                ->latest('started_at')
+                ->first();
+
+            if (!$activeShift) {
+                PosRejection::record($request, 'SHIFT_NOT_ACTIVE', 'لا يوجد شيفت عامل نشط');
+                return response()->json([
+                    'success' => false,
+                    'code' => 'SHIFT_NOT_ACTIVE',
+                    'message' => 'لا يمكن مسح بطاقة NFC بدون شيفت نشط',
+                ], 409);
+            }
+
+            $deviceCode = trim((string) $request->device_code);
+            if ($deviceCode === '' || !$activeShift->device_id ||
+                !PosDevice::where('id', $activeShift->device_id)
+                    ->where('station_id', $attendantStationId)
+                    ->where('status', 'active')
+                    ->exists()) {
+                PosRejection::record($request, 'DEVICE_NOT_APPROVED', 'الجهاز غير معتمد للشيفت');
+                return response()->json([
+                    'success' => false,
+                    'code' => 'DEVICE_NOT_APPROVED',
+                    'message' => 'الجهاز غير معتمد للشيفت أو المحطة',
+                ], 403);
+            }
         }
 
         $tagUid = trim($request->tag_uid);
@@ -59,6 +94,38 @@ class FuelingController extends Controller
         $company = $vehicle->company;
         $fuelType = $vehicle->fuelType;
         $station = Station::find($attendantStationId);
+
+        $policy = $vehicle->policy;
+        if ($policy && $policy->status === 'active') {
+            $allowedStations = $policy->allowed_stations ?? [];
+            if ($allowedStations !== [] && !in_array((int) $station?->id, array_map('intval', $allowedStations), true)) {
+                return response()->json([
+                    'success' => false,
+                    'code' => 'STATION_NOT_ALLOWED',
+                    'message' => 'المركبة غير مخولة بالتموين من هذه المحطة'
+                ], 403);
+            }
+
+            $allowedDays = $policy->allowed_days ?? [];
+            if ($allowedDays !== [] && !in_array((int) now()->dayOfWeek, array_map('intval', $allowedDays), true)) {
+                return response()->json([
+                    'success' => false,
+                    'code' => 'DAY_NOT_ALLOWED',
+                    'message' => 'المركبة غير مخولة بالتموين في هذا اليوم'
+                ], 403);
+            }
+
+            if ($policy->allowed_time_from && $policy->allowed_time_to) {
+                $currentTime = now()->format('H:i');
+                if ($currentTime < $policy->allowed_time_from || $currentTime > $policy->allowed_time_to) {
+                    return response()->json([
+                        'success' => false,
+                        'code' => 'TIME_WINDOW_NOT_ALLOWED',
+                        'message' => 'التموين خارج نافذة الوقت المسموح للمركبة'
+                    ], 403);
+                }
+            }
+        }
 
         // Status checks
         if ($tag->status !== 'active') {
@@ -237,8 +304,74 @@ class FuelingController extends Controller
         $attendant = $request->user();
         $stationId = $attendant->station_id ?? $request->input('station_id');
 
+        if ($attendant->hasAnyRole(['attendant', 'worker'])) {
+            $activeShift = WorkerShift::where('worker_id', $attendant->id)
+                ->where('station_id', $stationId)
+                ->where('status', 'active')
+                ->whereNull('ended_at')
+                ->latest('started_at')
+                ->first();
+
+            if (!$activeShift) {
+                PosRejection::record($request, 'SHIFT_NOT_ACTIVE', 'لا يوجد شيفت عامل نشط');
+                return response()->json([
+                    'success' => false,
+                    'code' => 'SHIFT_NOT_ACTIVE',
+                    'message' => 'لا يمكن تأكيد التموين بدون شيفت نشط',
+                ], 409);
+            }
+
+            if (!$activeShift->device_id ||
+                !PosDevice::where('id', $activeShift->device_id)
+                    ->where('station_id', $stationId)
+                    ->where('status', 'active')
+                    ->exists()) {
+                PosRejection::record($request, 'DEVICE_NOT_APPROVED', 'الجهاز غير معتمد للشيفت');
+                return response()->json([
+                    'success' => false,
+                    'code' => 'DEVICE_NOT_APPROVED',
+                    'message' => 'الجهاز غير معتمد للشيفت أو المحطة',
+                ], 403);
+            }
+        }
+
         return DB::transaction(function () use ($request, $idempotencyKey, $attendant, $stationId) {
+            $concurrentReplay = FuelTransaction::with(['company', 'station', 'vehicle', 'driver', 'fuelType'])
+                ->where('idempotency_key', $idempotencyKey)
+                ->lockForUpdate()
+                ->first();
+
+            if ($concurrentReplay) {
+                return response()->json([
+                    'success' => true,
+                    'is_idempotent_replay' => true,
+                    'message' => 'تم استرجاع نتيجة العملية المكتملة مسبقاً',
+                    'transaction' => [
+                        'id' => $concurrentReplay->id,
+                        'transaction_code' => $concurrentReplay->transaction_code,
+                        'plate_number' => $concurrentReplay->vehicle?->plate_number,
+                        'driver_name' => $concurrentReplay->driver?->name,
+                        'fuel_name' => $concurrentReplay->fuelType?->name,
+                        'liters' => $concurrentReplay->liters,
+                        'total_amount' => $concurrentReplay->total_amount,
+                        'status' => $concurrentReplay->status,
+                    ],
+                ]);
+            }
+
             $vehicle = Vehicle::with('fuelType')->where('id', $request->vehicle_id)->firstOrFail();
+
+            $policy = $vehicle->policy;
+            if ($policy && $policy->status === 'active') {
+                $allowedStations = $policy->allowed_stations ?? [];
+                if ($allowedStations !== [] && !in_array((int) $stationId, array_map('intval', $allowedStations), true)) {
+                    return response()->json([
+                        'success' => false,
+                        'code' => 'STATION_NOT_ALLOWED',
+                        'message' => 'المركبة غير مخولة بالتموين من هذه المحطة'
+                    ], 403);
+                }
+            }
 
             // Fuel type match verification
             if ((int) $request->fuel_type_id !== (int) $vehicle->fuel_type_id) {
@@ -357,14 +490,19 @@ class FuelingController extends Controller
                 'flag_reason' => $flagReason,
                 'device_id' => $request->device_id ?? 'TERMINAL-POS-V2',
                 'status' => 'completed',
+                'currency' => 'EGP',
                 'created_at' => now(),
+                'completed_at' => now(),
             ]);
 
             LedgerEntry::create([
                 'company_id' => $company->id,
                 'reference_tx_id' => $transaction->id,
+                'idempotency_key' => 'debit-'.$transaction->id,
                 'entry_type' => 'debit',
+                'source' => 'fueling',
                 'amount' => $totalAmount,
+                'currency' => 'EGP',
                 'balance_after' => $newBalance,
                 'description' => "تموين وقود ({$vehicle->fuelType?->name} - {$liters} لتر) لسيارة {$vehicle->plate_number}",
                 'created_by' => $attendant->id,

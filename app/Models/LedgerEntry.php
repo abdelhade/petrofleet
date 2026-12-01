@@ -18,6 +18,9 @@ class LedgerEntry extends Model
         'description',
         'created_by',
         'created_at',
+        'currency',
+        'idempotency_key',
+        'source',
     ];
 
     protected $casts = [

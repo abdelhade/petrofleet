@@ -5,17 +5,8 @@
 
 const API_BASE = '/api/v1';
 
-// Preset credentials for fast demo & evaluation
-const DEMO_PERSONAS = {
-  admin: { username: 'admin', password: 'admin123', role: 'super_admin' },
-  alnoor: { username: 'alnoor_admin', password: 'password123', role: 'company_admin' },
-  orascom: { username: 'orascom_admin', password: 'password123', role: 'company_admin' },
-  attendant: { username: 'attendant_tagamoa', password: 'station123', role: 'attendant' }
-};
-
 let currentToken = null;
 let currentUser = null;
-let currentPersonaKey = 'admin';
 let socket = null;
 let unreadNotificationsCount = 0;
 let verifiedPosData = null; // Stored payload from /verify-tag
@@ -25,10 +16,38 @@ let verifiedPosData = null; // Stored payload from /verify-tag
 // ----------------------------------------------------
 document.addEventListener('DOMContentLoaded', () => {
   if (window.lucide) window.lucide.createIcons();
+  currentToken = localStorage.getItem('petrofleet_token');
+  if (!currentToken) {
+    window.location.replace('/login');
+    return;
+  }
   initSocket();
-  const savedPersona = localStorage.getItem('petrofleet_persona') || 'admin';
-  switchRole(savedPersona);
+  initializeDashboard();
 });
+
+async function initializeDashboard() {
+  try {
+    const response = await authFetch(`${API_BASE}/auth/me`);
+    if (!response.success || !response.user?.role) {
+      throw new Error('الحساب غير مصرح له بالدخول');
+    }
+
+    currentUser = response.user;
+    updateContextBanner();
+    showRoleView(currentUser.role);
+    if (socket && socket.connected) {
+      socket.emit('join_channel', {
+        role: currentUser.role,
+        company_id: currentUser.company_id
+      });
+    }
+  } catch (error) {
+    console.error('Dashboard authentication failed:', error);
+    localStorage.removeItem('petrofleet_token');
+    localStorage.removeItem('petrofleet_user');
+    window.location.replace('/login');
+  }
+}
 
 function initSocket() {
   if (typeof io === 'undefined') {
@@ -127,56 +146,6 @@ function toggleNotificationDrawer() {
   }
 }
 
-// ----------------------------------------------------
-// PERSONA SWITCHER & AUTHENTICATION
-// ----------------------------------------------------
-async function switchRole(roleKey) {
-  currentPersonaKey = roleKey;
-  const persona = DEMO_PERSONAS[roleKey];
-
-  // Update button highlights
-  document.querySelectorAll('.role-btn').forEach(b => {
-    b.className = 'role-btn px-2.5 py-1.5 text-xs rounded-lg font-bold transition flex items-center gap-1.5 text-neutral-700 hover:bg-white whitespace-nowrap';
-  });
-  const activeBtn = document.getElementById(`btn-role-${roleKey}`);
-  if (activeBtn) {
-    activeBtn.className = 'role-btn px-2.5 py-1.5 text-xs rounded-lg font-bold transition flex items-center gap-1.5 bg-[#0047AB] text-white shadow-sm whitespace-nowrap';
-  }
-
-  try {
-    const res = await fetch(`${API_BASE}/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: persona.username, password: persona.password })
-    });
-    const data = await res.json();
-
-    if (!data.success) {
-      alert(`فشل تسجيل الدخول: ${data.message}`);
-      return;
-    }
-
-    currentToken = data.token;
-    currentUser = data.user;
-
-    // Join Socket Room for this user
-    if (socket && socket.connected) {
-      socket.emit('join_channel', {
-        role: currentUser.role,
-        company_id: currentUser.company_id
-      });
-    }
-
-    // Update Header Context Banner
-    updateContextBanner();
-
-    // Show Relevant View Section
-    showRoleView(currentUser.role);
-  } catch (err) {
-    console.error('Switch role error:', err);
-  }
-}
-
 function updateContextBanner() {
   const nameEl = document.getElementById('current-user-name');
   const roleBadge = document.getElementById('current-user-role-badge');
@@ -202,7 +171,7 @@ function updateContextBanner() {
     roleBadge.className = 'px-2.5 py-0.5 text-xs font-bold rounded-md bg-white/10 text-sky-300 border border-white/15';
     subEl.textContent = `نظام المحاسبة: ${currentUser.billing_type === 'prepaid' ? 'مسبق الدفع (Prepaid)' : 'آجل بحد ائتماني (Postpaid)'}`;
     balTitle.textContent = currentUser.billing_type === 'prepaid' ? 'الرصيد المتبقي المتاح' : 'الرصيد / الذمة الحالية';
-  } else if (currentUser.role === 'attendant') {
+  } else if (['attendant', 'worker', 'station_admin'].includes(currentUser.role)) {
     avatarEl.textContent = 'POS';
     avatarEl.className = 'w-12 h-12 rounded-xl bg-[#0047AB] text-white flex items-center justify-center text-sm font-black shadow-sm';
     roleBadge.textContent = `عامل محطة (${currentUser.station_name})`;
@@ -230,7 +199,10 @@ function showRoleView(role) {
     loadCompanyDrivers();
     loadCompanyTransactions();
     loadCompanyLedger();
-  } else if (role === 'attendant') {
+  } else if (role === 'station_admin') {
+    window.location.replace('/station/dashboard');
+    return;
+  } else if (['attendant', 'worker'].includes(role)) {
     document.getElementById('view-attendant').classList.remove('hidden');
     initAttendantPos();
   }
@@ -246,7 +218,33 @@ async function authFetch(url, options = {}) {
     ...(options.headers || {})
   };
   const res = await fetch(url, { ...options, headers });
-  return res.json();
+  const data = await res.json();
+  if (res.status === 401) {
+    localStorage.removeItem('petrofleet_token');
+    localStorage.removeItem('petrofleet_user');
+    window.location.replace('/login');
+  }
+  return data;
+}
+
+async function handleLogout(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  try {
+    if (currentToken) {
+      await fetch(`${API_BASE}/auth/logout`, {
+        method: 'POST',
+        headers: { 'Accept': 'application/json', 'Authorization': `Bearer ${currentToken}` }
+      });
+    }
+  } catch (error) {
+    console.error('Logout token revocation failed:', error);
+  } finally {
+    localStorage.removeItem('petrofleet_token');
+    localStorage.removeItem('petrofleet_user');
+    localStorage.removeItem('petrofleet_persona');
+    form.submit();
+  }
 }
 
 // ----------------------------------------------------
