@@ -583,17 +583,32 @@
         <button onclick="closeModal('modal-add-company')" class="text-neutral-400 hover:text-neutral-900"><i data-lucide="x" class="w-4 h-4"></i></button>
       </div>
       <form id="form-add-company" onsubmit="submitAddCompany(event)" class="space-y-3 text-xs">
-        <input type="text" id="comp-name" required placeholder="اسم الشركة" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2">
-        <div class="grid grid-cols-2 gap-2">
-          <select id="comp-billing" class="bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2">
-            <option value="prepaid">مسبق الدفع</option>
-            <option value="postpaid">آجل</option>
-          </select>
-          <input type="number" id="comp-initial-balance" value="10000" placeholder="الرصيد / الحد" class="bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2">
+        <div>
+          <label for="comp-name" class="block text-neutral-700 font-bold mb-1">اسم الشركة</label>
+          <input type="text" id="comp-name" required placeholder="مثال: شركة النور" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2">
         </div>
         <div class="grid grid-cols-2 gap-2">
-          <input type="text" id="comp-admin-user" required placeholder="اسم المستخدم" class="bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2">
-          <input type="password" id="comp-admin-pass" required placeholder="كلمة المرور" class="bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2">
+          <div>
+            <label for="comp-billing" class="block text-neutral-700 font-bold mb-1">نظام المحاسبة</label>
+            <select id="comp-billing" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2">
+              <option value="prepaid">مسبق الدفع</option>
+              <option value="postpaid">آجل</option>
+            </select>
+          </div>
+          <div>
+            <label for="comp-initial-balance" class="block text-neutral-700 font-bold mb-1">الرصيد / الحد (ج.م)</label>
+            <input type="number" id="comp-initial-balance" value="10000" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2">
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label for="comp-admin-user" class="block text-neutral-700 font-bold mb-1">اسم المستخدم</label>
+            <input type="text" id="comp-admin-user" required placeholder="username" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2">
+          </div>
+          <div>
+            <label for="comp-admin-pass" class="block text-neutral-700 font-bold mb-1">كلمة المرور</label>
+            <input type="password" id="comp-admin-pass" required placeholder="••••••••" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2">
+          </div>
         </div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" onclick="closeModal('modal-add-company')" class="px-4 py-2 bg-neutral-100 rounded-xl font-bold">إلغاء</button>
@@ -612,8 +627,14 @@
       <form id="form-deposit" onsubmit="submitDeposit(event)" class="space-y-3 text-xs">
         <input type="hidden" id="deposit-company-id">
         <div id="deposit-company-name" class="font-bold text-neutral-900"></div>
-        <input type="number" id="deposit-amount" required step="100" min="100" placeholder="المبلغ (ج.م)" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2 font-bold">
-        <input type="text" id="deposit-desc" value="إيداع نقدي / تحويل بنكي" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2">
+        <div>
+          <label for="deposit-amount" class="block text-neutral-700 font-bold mb-1">المبلغ (ج.م)</label>
+          <input type="number" id="deposit-amount" required step="100" min="100" placeholder="25000" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2 font-bold">
+        </div>
+        <div>
+          <label for="deposit-desc" class="block text-neutral-700 font-bold mb-1">البيان</label>
+          <input type="text" id="deposit-desc" value="إيداع نقدي / تحويل بنكي" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2">
+        </div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" onclick="closeModal('modal-deposit')" class="px-4 py-2 bg-neutral-100 rounded-xl font-bold">إلغاء</button>
           <button type="submit" class="px-4 py-2 bg-[#0047AB] text-white rounded-xl font-bold">تأكيد</button>
@@ -629,12 +650,27 @@
         <button onclick="closeModal('modal-add-station')" class="text-neutral-400 hover:text-neutral-900"><i data-lucide="x" class="w-4 h-4"></i></button>
       </div>
       <form id="form-add-station" onsubmit="submitAddStation(event)" class="space-y-3 text-xs">
-        <input type="text" id="station-name" required placeholder="اسم المحطة" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2">
-        <input type="text" id="station-code" required placeholder="كود المحطة" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2 font-mono">
+        <div>
+          <label for="station-name" class="block text-neutral-700 font-bold mb-1">اسم المحطة</label>
+          <input type="text" id="station-name" required placeholder="مثال: محطة بترومين أجا" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2">
+        </div>
+        <div>
+          <label for="station-code" class="block text-neutral-700 font-bold mb-1">كود المحطة</label>
+          <input type="text" id="station-code" required placeholder="STN-AGA-01" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2 font-mono">
+        </div>
         <div class="grid grid-cols-3 gap-2">
-          <input type="number" id="station-lat" step="0.0001" required value="29.9602" placeholder="Lat" class="bg-neutral-50 border border-neutral-300 rounded-xl px-2 py-2 font-mono">
-          <input type="number" id="station-lng" step="0.0001" required value="31.2569" placeholder="Lng" class="bg-neutral-50 border border-neutral-300 rounded-xl px-2 py-2 font-mono">
-          <input type="number" id="station-radius" value="200" required placeholder="النطاق (م)" class="bg-neutral-50 border border-neutral-300 rounded-xl px-2 py-2">
+          <div>
+            <label for="station-lat" class="block text-neutral-700 font-bold mb-1">خط العرض</label>
+            <input type="number" id="station-lat" step="0.0001" required value="29.9602" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-2 py-2 font-mono">
+          </div>
+          <div>
+            <label for="station-lng" class="block text-neutral-700 font-bold mb-1">خط الطول</label>
+            <input type="number" id="station-lng" step="0.0001" required value="31.2569" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-2 py-2 font-mono">
+          </div>
+          <div>
+            <label for="station-radius" class="block text-neutral-700 font-bold mb-1">النطاق (م)</label>
+            <input type="number" id="station-radius" value="200" required class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-2 py-2">
+          </div>
         </div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" onclick="closeModal('modal-add-station')" class="px-4 py-2 bg-neutral-100 rounded-xl font-bold">إلغاء</button>
@@ -651,11 +687,23 @@
         <button onclick="closeModal('modal-add-attendant')" class="text-neutral-400 hover:text-neutral-900"><i data-lucide="x" class="w-4 h-4"></i></button>
       </div>
       <form id="form-add-attendant" onsubmit="submitAddAttendant(event)" class="space-y-3 text-xs">
-        <select id="attendant-station-select" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2"></select>
-        <input type="text" id="attendant-fullname" required placeholder="الاسم بالكامل" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2">
+        <div>
+          <label for="attendant-station-select" class="block text-neutral-700 font-bold mb-1">المحطة</label>
+          <select id="attendant-station-select" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2"></select>
+        </div>
+        <div>
+          <label for="attendant-fullname" class="block text-neutral-700 font-bold mb-1">الاسم بالكامل</label>
+          <input type="text" id="attendant-fullname" required placeholder="مثال: محمود رجب" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2">
+        </div>
         <div class="grid grid-cols-2 gap-2">
-          <input type="text" id="attendant-username" required placeholder="اسم المستخدم" class="bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2">
-          <input type="password" id="attendant-password" required placeholder="كلمة المرور" class="bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2">
+          <div>
+            <label for="attendant-username" class="block text-neutral-700 font-bold mb-1">اسم المستخدم</label>
+            <input type="text" id="attendant-username" required placeholder="attendant1" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2">
+          </div>
+          <div>
+            <label for="attendant-password" class="block text-neutral-700 font-bold mb-1">كلمة المرور</label>
+            <input type="password" id="attendant-password" required placeholder="••••••••" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2">
+          </div>
         </div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" onclick="closeModal('modal-add-attendant')" class="px-4 py-2 bg-neutral-100 rounded-xl font-bold">إلغاء</button>
@@ -672,20 +720,41 @@
         <button onclick="closeModal('modal-add-vehicle')" class="text-neutral-400 hover:text-neutral-900"><i data-lucide="x" class="w-4 h-4"></i></button>
       </div>
       <form id="form-add-vehicle" onsubmit="submitAddVehicle(event)" class="space-y-3 text-xs">
-        <input type="text" id="veh-plate" required placeholder="رقم اللوحة" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2 font-bold">
-        <input type="text" id="veh-model" required placeholder="الموديل" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2">
-        <select id="veh-fuel-type" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2">
-          <option value="4">سولار</option>
-          <option value="2">بنزين 92</option>
-          <option value="3">بنزين 95</option>
-          <option value="1">بنزين 80</option>
-        </select>
-        <div class="grid grid-cols-3 gap-2">
-          <input type="number" id="veh-max-tx" value="80" placeholder="الحد" class="bg-neutral-50 border border-neutral-300 rounded-xl px-2 py-2">
-          <input type="number" id="veh-daily" value="150" placeholder="يومي" class="bg-neutral-50 border border-neutral-300 rounded-xl px-2 py-2">
-          <input type="number" id="veh-monthly" value="2000" placeholder="شهري" class="bg-neutral-50 border border-neutral-300 rounded-xl px-2 py-2">
+        <div>
+          <label for="veh-plate" class="block text-neutral-700 font-bold mb-1">رقم اللوحة</label>
+          <input type="text" id="veh-plate" required placeholder="مثال: ط س ر 4821" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2 font-bold">
         </div>
-        <input type="text" id="veh-nfc-uid" placeholder="كود NFC (اختياري)" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2 font-mono">
+        <div>
+          <label for="veh-model" class="block text-neutral-700 font-bold mb-1">الموديل</label>
+          <input type="text" id="veh-model" required placeholder="مثال: تويوتا هايس 2024" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2">
+        </div>
+        <div>
+          <label for="veh-fuel-type" class="block text-neutral-700 font-bold mb-1">نوع الوقود المسموح</label>
+          <select id="veh-fuel-type" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2">
+            <option value="4">سولار</option>
+            <option value="2">بنزين 92</option>
+            <option value="3">بنزين 95</option>
+            <option value="1">بنزين 80</option>
+          </select>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label for="veh-max-tx" class="block text-neutral-700 font-bold mb-1">حد العملية (لتر)</label>
+            <input type="number" id="veh-max-tx" value="80" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-2 py-2">
+          </div>
+          <div>
+            <label for="veh-daily" class="block text-neutral-700 font-bold mb-1">الحد اليومي (لتر)</label>
+            <input type="number" id="veh-daily" value="150" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-2 py-2">
+          </div>
+          <div>
+            <label for="veh-monthly" class="block text-neutral-700 font-bold mb-1">الحد الشهري (لتر)</label>
+            <input type="number" id="veh-monthly" value="2000" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-2 py-2">
+          </div>
+        </div>
+        <div>
+          <label for="veh-nfc-uid" class="block text-neutral-700 font-bold mb-1">كود شريحة NFC (اختياري)</label>
+          <input type="text" id="veh-nfc-uid" placeholder="NFC-424-DNA-xxx" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2 font-mono">
+        </div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" onclick="closeModal('modal-add-vehicle')" class="px-4 py-2 bg-neutral-100 rounded-xl font-bold">إلغاء</button>
           <button type="submit" class="px-4 py-2 bg-[#0047AB] text-white rounded-xl font-bold">حفظ</button>
@@ -701,10 +770,19 @@
         <button onclick="closeModal('modal-add-driver')" class="text-neutral-400 hover:text-neutral-900"><i data-lucide="x" class="w-4 h-4"></i></button>
       </div>
       <form id="form-add-driver" onsubmit="submitAddDriver(event)" class="space-y-3 text-xs">
-        <input type="text" id="driver-name" required placeholder="اسم السائق" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2">
+        <div>
+          <label for="driver-name" class="block text-neutral-700 font-bold mb-1">اسم السائق</label>
+          <input type="text" id="driver-name" required placeholder="مثال: أحمد محمود" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2">
+        </div>
         <div class="grid grid-cols-2 gap-2">
-          <input type="text" id="driver-phone" placeholder="الهاتف" class="bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2">
-          <input type="password" id="driver-pin" required maxlength="6" pattern="[0-9]{4,6}" placeholder="PIN (4-6 أرقام)" class="bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2 text-center font-mono font-bold">
+          <div>
+            <label for="driver-phone" class="block text-neutral-700 font-bold mb-1">رقم الهاتف</label>
+            <input type="text" id="driver-phone" placeholder="010xxxxxxxx" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2">
+          </div>
+          <div>
+            <label for="driver-pin" class="block text-neutral-700 font-bold mb-1">كود PIN (4-6 أرقام)</label>
+            <input type="password" id="driver-pin" required maxlength="6" pattern="[0-9]{4,6}" placeholder="1234" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2 text-center font-mono font-bold">
+          </div>
         </div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" onclick="closeModal('modal-add-driver')" class="px-4 py-2 bg-neutral-100 rounded-xl font-bold">إلغاء</button>
@@ -727,6 +805,7 @@
           <button type="button" onclick="loadSampleBulkData()" class="flex-1 bg-blue-50 text-[#0047AB] border border-blue-200 py-2 rounded-xl font-bold">نموذج تجريبي</button>
         </div>
         <div id="bulk-file-name" class="text-[11px] text-neutral-500"></div>
+        <label for="bulk-json-preview" class="block text-neutral-700 font-bold">معاينة البيانات</label>
         <textarea id="bulk-json-preview" rows="4" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl p-2 font-mono text-[11px]" placeholder="معاينة البيانات..."></textarea>
         <div class="flex justify-end gap-2">
           <button type="button" onclick="closeModal('modal-bulk-import')" class="px-4 py-2 bg-neutral-100 rounded-xl font-bold">إلغاء</button>
@@ -745,11 +824,17 @@
       <form id="form-pair-nfc" onsubmit="submitPairNfc(event)" class="space-y-3 text-xs">
         <input type="hidden" id="pair-vehicle-id">
         <div id="pair-vehicle-plate" class="font-bold text-neutral-900"></div>
-        <input type="text" id="pair-tag-uid" required placeholder="NFC Tag UID" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2 font-mono font-bold">
-        <select id="pair-tag-type" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2">
-          <option value="NTAG424_DNA">NTAG 424 DNA</option>
-          <option value="NTAG215">NTAG 213/215</option>
-        </select>
+        <div>
+          <label for="pair-tag-uid" class="block text-neutral-700 font-bold mb-1">كود الشريحة (NFC Tag UID)</label>
+          <input type="text" id="pair-tag-uid" required placeholder="NFC-424-DNA-xxx" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2 font-mono font-bold">
+        </div>
+        <div>
+          <label for="pair-tag-type" class="block text-neutral-700 font-bold mb-1">نوع الشريحة</label>
+          <select id="pair-tag-type" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2">
+            <option value="NTAG424_DNA">NTAG 424 DNA</option>
+            <option value="NTAG215">NTAG 213/215</option>
+          </select>
+        </div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" onclick="closeModal('modal-pair-nfc')" class="px-4 py-2 bg-neutral-100 rounded-xl font-bold">إلغاء</button>
           <button type="submit" class="px-4 py-2 bg-[#0047AB] text-white rounded-xl font-bold">تفعيل</button>
