@@ -87,6 +87,11 @@ class DemoAccountsTest extends TestCase
         $this->assertTrue(
             \App\Models\User::where('username', 'test_fleet_admin')->firstOrFail()->hasRole('company_admin')
         );
+        $this->postJson('/api/v1/auth/login', [
+            'username' => 'test_fleet_admin',
+            'password' => 'password123',
+        ])->assertOk()
+            ->assertJsonPath('user.role', 'company_admin');
 
         $this->withToken($token)->postJson('/api/v1/super-admin/attendants', [
             'station_id' => Station::query()->value('id'),
@@ -102,6 +107,64 @@ class DemoAccountsTest extends TestCase
         $this->assertTrue(
             \App\Models\User::where('username', 'test_attendant')->firstOrFail()->hasRole('attendant')
         );
+    }
+
+    public function test_super_admin_can_create_users_with_role_and_required_scope(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $token = $this->postJson('/api/v1/auth/login', [
+            'username' => 'admin',
+            'password' => 'admin123',
+        ])->assertOk()->json('token');
+
+        $company = Company::query()->firstOrFail();
+        $this->withToken($token)->postJson('/api/v1/super-admin/users', [
+            'role' => 'company_admin',
+            'company_id' => $company->id,
+            'username' => 'new_company_admin',
+            'password' => 'company123',
+            'full_name' => 'مدير شركة جديد',
+        ])->assertCreated();
+
+        $companyAdmin = \App\Models\User::where('username', 'new_company_admin')->firstOrFail();
+        $this->assertTrue($companyAdmin->hasRole('company_admin'));
+        $this->assertSame((int) $company->id, (int) $companyAdmin->company_id);
+
+        $companyLogin = $this->postJson('/api/v1/auth/login', [
+            'username' => 'new_company_admin',
+            'password' => 'company123',
+        ])->assertOk()->assertJsonPath('user.role', 'company_admin');
+
+        $stationId = Station::query()->value('id');
+        $this->withToken($token)->patchJson('/api/v1/super-admin/users/'.$companyAdmin->id, [
+            'role' => 'attendant',
+            'station_id' => $stationId,
+            'username' => 'updated_attendant',
+            'password' => 'newcompany123',
+        ])->assertOk();
+
+        $companyAdmin->refresh();
+        $this->assertSame('updated_attendant', $companyAdmin->username);
+        $this->assertTrue($companyAdmin->hasRole('attendant'));
+        $this->assertNull($companyAdmin->company_id);
+        $this->assertSame((int) $stationId, (int) $companyAdmin->station_id);
+        $this->assertDatabaseMissing('personal_access_tokens', [
+            'tokenable_id' => $companyAdmin->id,
+            'token' => hash('sha256', explode('|', $companyLogin->json('token'))[1]),
+        ]);
+        $this->postJson('/api/v1/auth/login', [
+            'username' => 'updated_attendant',
+            'password' => 'newcompany123',
+        ])->assertOk()->assertJsonPath('user.role', 'attendant');
+
+        $this->withToken($token)->postJson('/api/v1/super-admin/users', [
+            'role' => 'attendant',
+            'username' => 'attendant_without_station',
+            'password' => 'worker123',
+            'full_name' => 'مستخدم بدون محطة',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['station_id']);
     }
 
     public function test_company_admin_cannot_reset_another_company_driver(): void
@@ -512,6 +575,30 @@ class DemoAccountsTest extends TestCase
             ->assertOk()
             ->assertSee('إدارة الشركات');
 
+        foreach ([
+            '/admin/companies',
+            '/admin/stations',
+            '/admin/users',
+            '/admin/vehicles',
+            '/admin/drivers',
+            '/admin/fuel-types',
+            '/admin/audit-logs',
+            '/company/vehicles',
+            '/company/drivers',
+            '/company/cards',
+            '/company/wallet',
+            '/company/transactions',
+            '/station/dashboard',
+            '/station/workers',
+            '/station/devices',
+            '/worker/shift',
+            '/worker/history',
+        ] as $path) {
+            $this->get($path)
+                ->assertOk()
+                ->assertDontSee('/api/v1/undefined');
+        }
+
         $companyAdmin = \App\Models\User::where('username', 'alnoor_admin')->firstOrFail();
         $this->actingAs($companyAdmin)
             ->get('/admin/companies')
@@ -521,6 +608,88 @@ class DemoAccountsTest extends TestCase
         $this->actingAs($attendant)
             ->get('/company/vehicles')
             ->assertForbidden();
+    }
+
+    public function test_company_admin_can_use_fuel_type_ids_from_api_to_add_vehicle(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $token = $this->postJson('/api/v1/auth/login', [
+            'username' => 'alnoor_admin',
+            'password' => 'password123',
+        ])->assertOk()->json('token');
+
+        $fuelTypes = $this->withToken($token)
+            ->getJson('/api/v1/company/fuel-types')
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->json('data');
+        $this->assertNotEmpty($fuelTypes);
+
+        $this->withToken($token)->postJson('/api/v1/company/vehicles', [
+            'plate_number' => 'TEST-FUEL-ID-001',
+            'model' => 'اختبار',
+            'fuel_type_id' => $fuelTypes[0]['id'],
+        ])->assertOk();
+
+        $this->assertDatabaseHas('vehicles', [
+            'plate_number' => 'TEST-FUEL-ID-001',
+            'fuel_type_id' => $fuelTypes[0]['id'],
+        ]);
+    }
+
+    public function test_super_admin_resource_routes_support_vehicle_driver_fuel_and_device_crud(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $token = $this->postJson('/api/v1/auth/login', [
+            'username' => 'admin',
+            'password' => 'admin123',
+        ])->assertOk()->json('token');
+
+        $companyId = Company::query()->value('id');
+        $stationId = Station::query()->value('id');
+        $fuelTypeId = \App\Models\FuelType::query()->value('id');
+
+        $this->withToken($token)->getJson('/api/v1/super-admin/vehicles')->assertOk();
+        $vehicleId = $this->withToken($token)->postJson('/api/v1/super-admin/vehicles', [
+            'company_id' => $companyId,
+            'plate_number' => 'ADMIN-ROUTE-VEHICLE',
+            'model' => 'اختبار',
+            'fuel_type_id' => $fuelTypeId,
+        ])->assertCreated()->json('vehicleId');
+        $this->withToken($token)->patchJson('/api/v1/super-admin/vehicles/'.$vehicleId, [
+            'status' => 'suspended',
+        ])->assertOk();
+
+        $this->withToken($token)->getJson('/api/v1/super-admin/drivers')->assertOk();
+        $driverId = $this->withToken($token)->postJson('/api/v1/super-admin/drivers', [
+            'company_id' => $companyId,
+            'name' => 'سائق مسارات الإدارة',
+            'pin' => '1234',
+        ])->assertCreated()->json('driverId');
+        $this->withToken($token)->patchJson('/api/v1/super-admin/drivers/'.$driverId, [
+            'status' => 'suspended',
+        ])->assertOk();
+
+        $fuelTypeId = $this->withToken($token)->postJson('/api/v1/super-admin/fuel-types', [
+            'code' => 'admin-route-fuel',
+            'name' => 'وقود اختبار',
+            'price_per_liter' => 10,
+        ])->assertCreated()->json('fuelTypeId');
+        $this->withToken($token)->putJson('/api/v1/super-admin/fuel-types/'.$fuelTypeId, [
+            'price_per_liter' => 11,
+        ])->assertOk();
+
+        $deviceId = $this->withToken($token)->postJson('/api/v1/super-admin/devices', [
+            'station_id' => $stationId,
+            'device_code' => 'ADMIN-ROUTE-POS',
+            'name' => 'جهاز اختبار',
+        ])->assertCreated()->json('deviceId');
+        $this->withToken($token)->getJson('/api/v1/station/devices')->assertOk();
+        $this->withToken($token)->patchJson('/api/v1/super-admin/devices/'.$deviceId, [
+            'status' => 'inactive',
+        ])->assertOk();
     }
 
     public function test_web_login_creates_session_and_logout_revokes_both_auth_states(): void

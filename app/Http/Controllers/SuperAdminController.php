@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Company;
+use App\Models\Driver;
 use App\Models\Station;
 use App\Models\User;
 use App\Models\FuelType;
@@ -17,6 +18,7 @@ use App\Services\AuditService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 
 class SuperAdminController extends Controller
 {
@@ -178,6 +180,217 @@ class SuperAdminController extends Controller
         );
 
         return response()->json(['success' => true, 'message' => 'تم تحديث بيانات الشركة بنجاح']);
+    }
+
+    public function vehicles()
+    {
+        $vehicles = Vehicle::with(['company', 'fuelType'])
+            ->orderByDesc('created_at')
+            ->get()
+            ->map(fn (Vehicle $vehicle): array => [
+                'id' => $vehicle->id,
+                'company_id' => $vehicle->company_id,
+                'company_name' => $vehicle->company?->name,
+                'plate_number' => $vehicle->plate_number,
+                'model' => $vehicle->model,
+                'fuel_type_id' => $vehicle->fuel_type_id,
+                'fuel_type_name' => $vehicle->fuelType?->name,
+                'max_liters_per_tx' => $vehicle->max_liters_per_tx,
+                'daily_limit_liters' => $vehicle->daily_limit_liters,
+                'monthly_limit_liters' => $vehicle->monthly_limit_liters,
+                'status' => $vehicle->status,
+            ]);
+
+        return response()->json(['success' => true, 'data' => $vehicles]);
+    }
+
+    public function storeVehicle(Request $request)
+    {
+        $request->merge([
+            'plate_number' => trim((string) $request->input('plate_number')),
+        ]);
+        $companyId = (int) $request->input('company_id');
+        $validated = $request->validate([
+            'company_id' => 'required|integer|exists:companies,id',
+            'plate_number' => [
+                'required',
+                'string',
+                'max:50',
+                Rule::unique('vehicles', 'plate_number')->where('company_id', $companyId),
+            ],
+            'model' => 'required|string|max:100',
+            'fuel_type_id' => 'required|integer|exists:fuel_types,id',
+            'max_liters_per_tx' => 'nullable|numeric|min:0.5',
+            'daily_limit_liters' => 'nullable|numeric|min:0',
+            'monthly_limit_liters' => 'nullable|numeric|min:0',
+        ]);
+
+        return DB::transaction(function () use ($request, $validated) {
+            $vehicle = Vehicle::create([
+                'company_id' => $validated['company_id'],
+                'plate_number' => $validated['plate_number'],
+                'model' => $validated['model'],
+                'fuel_type_id' => $validated['fuel_type_id'],
+                'max_liters_per_tx' => $validated['max_liters_per_tx'] ?? 80,
+                'daily_limit_liters' => $validated['daily_limit_liters'] ?? 150,
+                'monthly_limit_liters' => $validated['monthly_limit_liters'] ?? 2000,
+                'status' => $validated['status'] ?? 'active',
+            ]);
+
+            AuditService::record(
+                $request,
+                'vehicle.created',
+                'vehicle',
+                $vehicle->id,
+                [
+                    'company_id' => $vehicle->company_id,
+                    'plate_number' => $vehicle->plate_number,
+                ]
+            );
+
+            return response()->json([
+                'success' => true,
+                'message' => 'تم إضافة المركبة بنجاح',
+                'vehicleId' => $vehicle->id,
+            ], 201);
+        });
+    }
+
+    public function updateVehicle(Request $request, $id)
+    {
+        $vehicle = Vehicle::findOrFail($id);
+        $validated = $request->validate([
+            'plate_number' => [
+                'sometimes',
+                'required',
+                'string',
+                'max:50',
+                Rule::unique('vehicles', 'plate_number')
+                    ->where('company_id', $vehicle->company_id)
+                    ->ignore($vehicle->id),
+            ],
+            'model' => 'sometimes|required|string|max:100',
+            'fuel_type_id' => 'sometimes|required|integer|exists:fuel_types,id',
+            'max_liters_per_tx' => 'nullable|numeric|min:0.5',
+            'daily_limit_liters' => 'nullable|numeric|min:0',
+            'monthly_limit_liters' => 'nullable|numeric|min:0',
+            'status' => 'nullable|in:active,suspended',
+        ]);
+        $before = $vehicle->only([
+            'plate_number', 'model', 'fuel_type_id', 'max_liters_per_tx',
+            'daily_limit_liters', 'monthly_limit_liters', 'status',
+        ]);
+
+        $vehicle->fill($validated);
+        $vehicle->save();
+
+        AuditService::record(
+            $request,
+            'vehicle.updated',
+            'vehicle',
+            $vehicle->id,
+            [
+                'before' => $before,
+                'after' => $vehicle->only([
+                    'plate_number', 'model', 'fuel_type_id', 'max_liters_per_tx',
+                    'daily_limit_liters', 'monthly_limit_liters', 'status',
+                ]),
+            ]
+        );
+
+        return response()->json(['success' => true, 'message' => 'تم تحديث بيانات المركبة بنجاح']);
+    }
+
+    public function drivers()
+    {
+        $drivers = Driver::with('company')
+            ->withCount('transactions as total_trips')
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (Driver $driver): array => [
+                'id' => $driver->id,
+                'company_id' => $driver->company_id,
+                'company_name' => $driver->company?->name,
+                'name' => $driver->name,
+                'phone' => $driver->phone,
+                'national_id' => $driver->national_id,
+                'is_locked' => $driver->locked_until && $driver->locked_until->isFuture(),
+                'total_trips' => $driver->total_trips,
+                'status' => $driver->status,
+            ]);
+
+        return response()->json(['success' => true, 'data' => $drivers]);
+    }
+
+    public function storeDriver(Request $request)
+    {
+        $validated = $request->validate([
+            'company_id' => 'required|integer|exists:companies,id',
+            'name' => 'required|string|max:150',
+            'phone' => 'nullable|string|max:50',
+            'national_id' => 'nullable|string|max:50',
+            'pin' => ['required', 'regex:/^\d{4,6}$/'],
+        ]);
+
+        return DB::transaction(function () use ($request, $validated) {
+            $driver = Driver::create([
+                'company_id' => $validated['company_id'],
+                'name' => trim($validated['name']),
+                'phone' => $validated['phone'] ?? null,
+                'national_id' => $validated['national_id'] ?? null,
+                'pin_hash' => Hash::make((string) $validated['pin']),
+                'status' => 'active',
+            ]);
+
+            AuditService::record(
+                $request,
+                'driver.created',
+                'driver',
+                $driver->id,
+                ['company_id' => $driver->company_id]
+            );
+
+            return response()->json([
+                'success' => true,
+                'message' => 'تم إضافة السائق وتشفير كود PIN',
+                'driverId' => $driver->id,
+            ], 201);
+        });
+    }
+
+    public function updateDriver(Request $request, $id)
+    {
+        $driver = Driver::findOrFail($id);
+        $validated = $request->validate([
+            'name' => 'sometimes|required|string|max:150',
+            'phone' => 'nullable|string|max:50',
+            'national_id' => 'nullable|string|max:50',
+            'status' => 'nullable|in:active,suspended',
+            'pin' => ['nullable', 'regex:/^\d{4,6}$/'],
+        ]);
+        $before = $driver->only(['name', 'phone', 'national_id', 'status']);
+
+        $driver->fill($request->only(['name', 'phone', 'national_id', 'status']));
+        if (!empty($validated['pin'])) {
+            $driver->pin_hash = Hash::make((string) $validated['pin']);
+            $driver->failed_attempts = 0;
+            $driver->locked_until = null;
+        }
+        $driver->save();
+
+        AuditService::record(
+            $request,
+            'driver.updated',
+            'driver',
+            $driver->id,
+            [
+                'before' => $before,
+                'after' => $driver->only(['name', 'phone', 'national_id', 'status']),
+                'pin_reset' => !empty($validated['pin']),
+            ]
+        );
+
+        return response()->json(['success' => true, 'message' => 'تم تحديث بيانات السائق بنجاح']);
     }
 
     /**
@@ -414,6 +627,63 @@ class SuperAdminController extends Controller
         ]);
     }
 
+    public function storeDevice(Request $request)
+    {
+        $validated = $request->validate([
+            'station_id' => 'required|integer|exists:stations,id',
+            'device_code' => 'required|string|max:100|unique:pos_devices,device_code',
+            'name' => 'required|string|max:150',
+            'device_type' => 'nullable|string|max:50',
+        ]);
+
+        $device = PosDevice::create([
+            'station_id' => $validated['station_id'],
+            'device_code' => trim($validated['device_code']),
+            'name' => trim($validated['name']),
+            'device_type' => $validated['device_type'] ?? 'POS',
+            'status' => 'active',
+            'created_at' => now(),
+        ]);
+
+        AuditService::record(
+            $request,
+            'pos_device.created',
+            'pos_device',
+            $device->id,
+            ['station_id' => $device->station_id, 'device_code' => $device->device_code]
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'تم اعتماد جهاز POS بنجاح',
+            'deviceId' => $device->id,
+        ], 201);
+    }
+
+    public function updateDevice(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'name' => 'nullable|string|max:150',
+            'device_type' => 'nullable|string|max:50',
+            'status' => 'nullable|in:active,inactive,suspended',
+        ]);
+
+        $device = PosDevice::findOrFail($id);
+        $before = $device->only(['name', 'device_type', 'status']);
+        $device->fill($validated);
+        $device->save();
+
+        AuditService::record(
+            $request,
+            'pos_device.updated',
+            'pos_device',
+            $device->id,
+            ['before' => $before, 'after' => $device->only(['name', 'device_type', 'status'])]
+        );
+
+        return response()->json(['success' => true, 'message' => 'تم تحديث جهاز POS بنجاح']);
+    }
+
     public function users(Request $request)
     {
         $query = User::with(['company', 'station'])->orderBy('id');
@@ -438,30 +708,143 @@ class SuperAdminController extends Controller
         return response()->json(['success' => true, 'data' => $query->paginate(25)]);
     }
 
+    public function storeUser(Request $request)
+    {
+        $request->merge([
+            'username' => trim((string) $request->input('username')),
+        ]);
+
+        $role = (string) $request->input('role');
+        $validated = $request->validate([
+            'role' => 'required|in:super_admin,company_admin,station_admin,attendant,worker',
+            'username' => 'required|string|max:100|unique:users,username',
+            'password' => 'required|string|min:6|max:255',
+            'full_name' => 'required|string|max:150',
+            'phone' => 'nullable|string|max:50',
+            'status' => 'nullable|in:active,suspended',
+            ...$this->userScopeRules($role),
+        ]);
+
+        return DB::transaction(function () use ($request, $validated) {
+            $user = User::createWithCredentials([
+                'role' => $validated['role'],
+                'company_id' => $validated['company_id'] ?? null,
+                'station_id' => $validated['station_id'] ?? null,
+                'username' => $validated['username'],
+                'password_hash' => Hash::make($validated['password']),
+                'full_name' => $validated['full_name'],
+                'phone' => $validated['phone'] ?? null,
+                'status' => $validated['status'] ?? 'active',
+            ]);
+
+            AuditService::record(
+                $request,
+                'user.created',
+                'user',
+                $user->id,
+                [
+                    'role' => $user->role,
+                    'company_id' => $user->company_id,
+                    'station_id' => $user->station_id,
+                ]
+            );
+
+            return response()->json([
+                'success' => true,
+                'message' => 'تم إنشاء المستخدم بنجاح',
+                'userId' => $user->id,
+            ], 201);
+        });
+    }
+
     public function updateUser(Request $request, $id)
     {
-        $request->validate([
+        $user = User::findOrFail($id);
+        if ($request->exists('username')) {
+            $request->merge([
+                'username' => trim((string) $request->input('username')),
+            ]);
+        }
+
+        $roleSubmitted = $request->exists('role');
+        $role = (string) $request->input('role', $user->role);
+
+        $rules = [
             'status' => 'nullable|in:active,suspended',
             'full_name' => 'nullable|string|max:150',
             'phone' => 'nullable|string|max:50',
-        ]);
+            'username' => [
+                'sometimes',
+                'required',
+                'string',
+                'max:100',
+                Rule::unique('users', 'username')->ignore($user->id),
+            ],
+            'password' => 'sometimes|nullable|string|min:8|max:255',
+        ];
 
-        $user = User::findOrFail($id);
-        $before = $user->only(['full_name', 'phone', 'status']);
+        if ($roleSubmitted) {
+            $rules['role'] = 'required|in:super_admin,company_admin,station_admin,attendant,worker';
+            $rules = array_merge($rules, $this->userScopeRules($role));
+        } else {
+            $rules['company_id'] = 'prohibited';
+            $rules['station_id'] = 'prohibited';
+        }
 
-        $user->fill($request->only(['full_name', 'phone', 'status']));
-        $user->syncLegacyAuthenticationColumns();
-        $user->save();
+        $validated = $request->validate($rules);
+        $before = $user->only(['username', 'full_name', 'phone', 'status', 'role', 'company_id', 'station_id']);
+        $passwordChanged = isset($validated['password']);
 
-        AuditService::record(
-            $request,
-            'user.updated',
-            'user',
-            $user->id,
-            ['before' => $before, 'after' => $user->only(['full_name', 'phone', 'status'])]
-        );
+        DB::transaction(function () use ($request, $user, $validated, $roleSubmitted, $before, $passwordChanged) {
+            $user->fill($request->only(['username', 'full_name', 'phone', 'status']));
+
+            if ($roleSubmitted) {
+                $user->role = $validated['role'];
+                $user->company_id = $validated['company_id'] ?? null;
+                $user->station_id = $validated['station_id'] ?? null;
+            }
+
+            if ($passwordChanged) {
+                $user->password_hash = Hash::make($validated['password']);
+                $user->password_changed_at = now();
+            }
+
+            $user->syncLegacyAuthenticationColumns();
+            $user->save();
+
+            if ($roleSubmitted) {
+                $user->syncRoles([$user->role]);
+            }
+
+            if ($passwordChanged) {
+                $user->tokens()->delete();
+            }
+
+            AuditService::record(
+                $request,
+                'user.updated',
+                'user',
+                $user->id,
+                [
+                    'before' => $before,
+                    'after' => $user->only(['username', 'full_name', 'phone', 'status', 'role', 'company_id', 'station_id']),
+                ]
+            );
+        });
 
         return response()->json(['success' => true, 'message' => 'تم تحديث المستخدم بنجاح']);
+    }
+
+    private function userScopeRules(string $role): array
+    {
+        return [
+            'company_id' => $role === 'company_admin'
+                ? 'required|integer|exists:companies,id'
+                : 'prohibited',
+            'station_id' => in_array($role, ['station_admin', 'attendant', 'worker'], true)
+                ? 'required|integer|exists:stations,id'
+                : 'prohibited',
+        ];
     }
 
     public function resetUserPassword(Request $request, $id)
@@ -527,6 +910,44 @@ class SuperAdminController extends Controller
             });
 
         return response()->json(['success' => true, 'data' => ['fuels' => $fuels, 'history' => $history]]);
+    }
+
+    public function storeFuelType(Request $request)
+    {
+        $validated = $request->validate([
+            'code' => 'required|string|max:50|unique:fuel_types,code',
+            'name' => 'required|string|max:100',
+            'price_per_liter' => 'required|numeric|min:0.5',
+        ]);
+
+        return DB::transaction(function () use ($request, $validated) {
+            $fuelType = FuelType::create($validated);
+
+            FuelPriceHistory::create([
+                'fuel_type_id' => $fuelType->id,
+                'price_per_liter' => $fuelType->price_per_liter,
+                'effective_from' => now(),
+                'changed_by_user_id' => $request->user()->id,
+            ]);
+
+            AuditService::record(
+                $request,
+                'fuel_type.created',
+                'fuel_type',
+                $fuelType->id,
+                [
+                    'code' => $fuelType->code,
+                    'name' => $fuelType->name,
+                    'price_per_liter' => (float) $fuelType->price_per_liter,
+                ]
+            );
+
+            return response()->json([
+                'success' => true,
+                'message' => 'تم إضافة نوع الوقود',
+                'fuelTypeId' => $fuelType->id,
+            ], 201);
+        });
     }
 
     /**

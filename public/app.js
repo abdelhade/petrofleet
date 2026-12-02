@@ -195,6 +195,7 @@ function showRoleView(role) {
   } else if (role === 'company_admin') {
     document.getElementById('view-company-admin').classList.remove('hidden');
     loadCompanyDashboard();
+    loadCompanyFuelTypes();
     loadCompanyVehicles();
     loadCompanyDrivers();
     loadCompanyTransactions();
@@ -214,15 +215,32 @@ function showRoleView(role) {
 async function authFetch(url, options = {}) {
   const headers = {
     'Content-Type': 'application/json',
+    'Accept': 'application/json',
     'Authorization': `Bearer ${currentToken}`,
     ...(options.headers || {})
   };
   const res = await fetch(url, { ...options, headers });
-  const data = await res.json();
   if (res.status === 401) {
     localStorage.removeItem('petrofleet_token');
     localStorage.removeItem('petrofleet_user');
     window.location.replace('/login');
+  }
+
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.toLowerCase().includes('application/json')) {
+    if (res.redirected && new URL(res.url).pathname === '/login') {
+      localStorage.removeItem('petrofleet_token');
+      localStorage.removeItem('petrofleet_user');
+      window.location.replace('/login');
+    }
+    throw new Error(`استجابة غير متوقعة من الخادم (${res.status})`);
+  }
+
+  let data;
+  try {
+    data = await res.json();
+  } catch {
+    throw new Error(`تعذر قراءة استجابة الخادم (${res.status})`);
   }
   return data;
 }
@@ -656,6 +674,47 @@ async function loadCompanyDashboard() {
   }
 }
 
+async function loadCompanyFuelTypes() {
+  const select = document.getElementById('veh-fuel-type');
+  if (!select) return;
+
+  select.disabled = true;
+  select.replaceChildren();
+  const placeholder = document.createElement('option');
+  placeholder.value = '';
+  placeholder.textContent = 'جار تحميل أنواع الوقود...';
+  select.appendChild(placeholder);
+
+  try {
+    const res = await authFetch(`${API_BASE}/company/fuel-types`);
+    if (!res.success || !Array.isArray(res.data)) {
+      throw new Error(res.message || 'تعذر تحميل أنواع الوقود');
+    }
+
+    select.replaceChildren();
+    const prompt = document.createElement('option');
+    prompt.value = '';
+    prompt.textContent = res.data.length ? 'اختر نوع الوقود' : 'لا توجد أنواع وقود';
+    select.appendChild(prompt);
+
+    res.data.forEach(fuelType => {
+      const option = document.createElement('option');
+      option.value = String(fuelType.id);
+      option.textContent = fuelType.name;
+      select.appendChild(option);
+    });
+
+    select.disabled = res.data.length === 0;
+  } catch (error) {
+    select.replaceChildren();
+    const failed = document.createElement('option');
+    failed.value = '';
+    failed.textContent = 'تعذر تحميل أنواع الوقود';
+    select.appendChild(failed);
+    console.error('Load company fuel types failed:', error);
+  }
+}
+
 async function loadCompanyVehicles() {
   try {
     const res = await authFetch(`${API_BASE}/company/vehicles`);
@@ -718,19 +777,24 @@ async function submitAddVehicle(e) {
     nfc_tag_uid: document.getElementById('veh-nfc-uid').value
   };
 
-  const res = await authFetch(`${API_BASE}/company/vehicles`, {
-    method: 'POST',
-    body: JSON.stringify(payload)
-  });
+  try {
+    const res = await authFetch(`${API_BASE}/company/vehicles`, {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
 
-  if (res.success) {
-    alert(res.message);
-    closeModal('modal-add-vehicle');
-    document.getElementById('form-add-vehicle').reset();
-    loadCompanyVehicles();
-    loadCompanyDashboard();
-  } else {
-    alert(res.message);
+    if (res.success) {
+      alert(res.message);
+      closeModal('modal-add-vehicle');
+      document.getElementById('form-add-vehicle').reset();
+      loadCompanyVehicles();
+      loadCompanyDashboard();
+    } else {
+      alert(res.message || 'تعذر إضافة السيارة');
+    }
+  } catch (error) {
+    console.error('Add vehicle failed:', error);
+    alert(error.message || 'تعذر إضافة السيارة');
   }
 }
 

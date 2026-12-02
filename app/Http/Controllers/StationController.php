@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\FuelTransaction;
+use App\Models\PosDevice;
 use App\Models\User;
 use Illuminate\Http\Request;
 
@@ -70,6 +71,28 @@ class StationController extends Controller
             ->paginate((int) ($request->limit ?? 50));
 
         return response()->json(['success' => true, 'data' => $transactions]);
+    }
+
+    public function devices(Request $request)
+    {
+        $query = PosDevice::with('station')->orderBy('station_id')->orderBy('name');
+
+        if ($request->user()->hasAnyRole(['attendant', 'worker', 'station_admin'])) {
+            $query->where('station_id', $this->stationId($request));
+        } elseif ($request->filled('station_id')) {
+            $query->where('station_id', (int) $request->station_id);
+        }
+
+        $devices = $query->get()->map(fn (PosDevice $device): array => [
+            'id' => $device->id,
+            'station_id' => $device->station_id,
+            'station_name' => $device->station?->name,
+            'device_code' => $device->device_code,
+            'name' => $device->name,
+            'status' => $device->status,
+        ]);
+
+        return response()->json(['success' => true, 'data' => $devices]);
     }
 
     private function stationId(Request $request): ?int

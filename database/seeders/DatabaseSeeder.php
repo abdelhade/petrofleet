@@ -14,8 +14,6 @@ use App\Models\PosDevice;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
-use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
 
 class DatabaseSeeder extends Seeder
 {
@@ -26,36 +24,7 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
-
-        $roleNames = ['super_admin','company_admin','station_admin','attendant','worker'];
-        foreach ($roleNames as $roleName) {
-            Role::findOrCreate($roleName);
-        }
-
-        $permissions = [
-            'admin.manage','company.manage','station.manage','worker.operate',
-            'vehicle.manage','driver.manage','nfc.manage','fuel.manage',
-            'transaction.view','transaction.reverse','ledger.view','report.view','audit.view',
-        ];
-        foreach ($permissions as $permission) {
-            Permission::findOrCreate($permission);
-        }
-
-        Role::findByName('super_admin')->syncPermissions(Permission::all());
-        Role::findByName('company_admin')->syncPermissions([
-            'company.manage','vehicle.manage','driver.manage','nfc.manage',
-            'transaction.view','ledger.view','report.view',
-        ]);
-        Role::findByName('station_admin')->syncPermissions([
-            'station.manage','worker.operate','transaction.view','report.view',
-        ]);
-        Role::findByName('attendant')->syncPermissions([
-            'worker.operate','transaction.view',
-        ]);
-        Role::findByName('worker')->syncPermissions([
-            'worker.operate','transaction.view',
-        ]);
+        $this->call(RolesAndPermissionsSeeder::class);
 
         $alnoor = Company::updateOrCreate(
             ['name' => 'شركة النور'],

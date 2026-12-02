@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>PETROFLEET | لوحة التشغيل</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  @vite('resources/css/app.css')
   <script src="https://unpkg.com/lucide@latest"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <link rel="stylesheet" href="/style.css">
@@ -710,11 +710,8 @@
         </div>
         <div>
           <label for="veh-fuel-type" class="block text-neutral-700 font-bold mb-1">نوع الوقود المسموح</label>
-          <select id="veh-fuel-type" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2">
-            <option value="4">سولار</option>
-            <option value="2">بنزين 92</option>
-            <option value="3">بنزين 95</option>
-            <option value="1">بنزين 80</option>
+          <select id="veh-fuel-type" required disabled class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2">
+            <option value="">جار تحميل أنواع الوقود...</option>
           </select>
         </div>
         <div class="grid grid-cols-3 gap-2">

@@ -61,6 +61,16 @@ class CompanyController extends Controller
         ]);
     }
 
+    public function fuelTypes()
+    {
+        return response()->json([
+            'success' => true,
+            'data' => FuelType::query()
+                ->orderBy('id')
+                ->get(['id', 'name', 'price_per_liter']),
+        ]);
+    }
+
     /**
      * List Vehicles
      */
@@ -395,6 +405,45 @@ class CompanyController extends Controller
 
             return response()->json(['success' => true, 'message' => 'تم إضافة السائق وتشفير كود PIN بنجاح', 'driverId' => $driver->id]);
         });
+    }
+
+    public function updateDriver(Request $request, $id)
+    {
+        $companyId = $request->tenant_company_id;
+        $validated = $request->validate([
+            'name' => 'sometimes|required|string|max:150',
+            'phone' => 'nullable|string|max:50',
+            'national_id' => 'nullable|string|max:50',
+            'status' => 'nullable|in:active,suspended',
+            'pin' => ['nullable', 'regex:/^\d{4,6}$/'],
+        ]);
+
+        $driver = Driver::where('id', $id)
+            ->where('company_id', $companyId)
+            ->firstOrFail();
+        $before = $driver->only(['name', 'phone', 'national_id', 'status']);
+
+        $driver->fill($request->only(['name', 'phone', 'national_id', 'status']));
+        if (!empty($validated['pin'])) {
+            $driver->pin_hash = Hash::make((string) $validated['pin']);
+            $driver->failed_attempts = 0;
+            $driver->locked_until = null;
+        }
+        $driver->save();
+
+        AuditService::record(
+            $request,
+            'driver.updated',
+            'driver',
+            $driver->id,
+            [
+                'before' => $before,
+                'after' => $driver->only(['name', 'phone', 'national_id', 'status']),
+                'pin_reset' => !empty($validated['pin']),
+            ]
+        );
+
+        return response()->json(['success' => true, 'message' => 'تم تحديث بيانات السائق بنجاح']);
     }
 
     /**

@@ -61,12 +61,22 @@ Route::prefix('v1')->group(function () {
             Route::get('/stations/{id}/devices', [SuperAdminController::class, 'stationDevices']);
             Route::post('/stations/{id}/devices', [SuperAdminController::class, 'storeStationDevice']);
             Route::patch('/stations/{stationId}/devices/{deviceId}', [SuperAdminController::class, 'updateStationDevice']);
+            Route::post('/devices', [SuperAdminController::class, 'storeDevice']);
+            Route::patch('/devices/{id}', [SuperAdminController::class, 'updateDevice']);
+            Route::get('/vehicles', [SuperAdminController::class, 'vehicles']);
+            Route::post('/vehicles', [SuperAdminController::class, 'storeVehicle']);
+            Route::patch('/vehicles/{id}', [SuperAdminController::class, 'updateVehicle']);
+            Route::get('/drivers', [SuperAdminController::class, 'drivers']);
+            Route::post('/drivers', [SuperAdminController::class, 'storeDriver']);
+            Route::patch('/drivers/{id}', [SuperAdminController::class, 'updateDriver']);
             Route::get('/users', [SuperAdminController::class, 'users']);
+            Route::post('/users', [SuperAdminController::class, 'storeUser']);
             Route::patch('/users/{id}', [SuperAdminController::class, 'updateUser']);
             Route::post('/users/{id}/reset-password', [SuperAdminController::class, 'resetUserPassword']);
             Route::get('/audit-logs', [SuperAdminController::class, 'auditLogs']);
 
             Route::get('/fuel-types', [SuperAdminController::class, 'fuelTypes']);
+            Route::post('/fuel-types', [SuperAdminController::class, 'storeFuelType']);
             Route::put('/fuel-types/{id}', [SuperAdminController::class, 'updateFuelPrice']);
 
             Route::get('/transactions', [SuperAdminController::class, 'transactions']);
@@ -82,6 +92,7 @@ Route::prefix('v1')->group(function () {
             'scope.tenant',
         ])->prefix('company')->group(function () {
             Route::get('/dashboard', [CompanyController::class, 'dashboard']);
+            Route::get('/fuel-types', [CompanyController::class, 'fuelTypes']);
             Route::get('/vehicles', [CompanyController::class, 'vehicles']);
             Route::post('/vehicles', [CompanyController::class, 'storeVehicle']);
             Route::patch('/vehicles/{id}', [CompanyController::class, 'updateVehicle']);
@@ -92,6 +103,7 @@ Route::prefix('v1')->group(function () {
 
             Route::get('/drivers', [CompanyController::class, 'drivers']);
             Route::post('/drivers', [CompanyController::class, 'storeDriver']);
+            Route::patch('/drivers/{id}', [CompanyController::class, 'updateDriver']);
             Route::patch('/drivers/{id}/reset-pin', [CompanyController::class, 'resetDriverPin']);
 
             Route::get('/transactions', [CompanyController::class, 'transactions']);
@@ -130,6 +142,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/workers', [StationController::class, 'workers']);
             Route::get('/companies', [StationController::class, 'companies']);
             Route::get('/transactions', [StationController::class, 'transactions']);
+            Route::get('/devices', [StationController::class, 'devices']);
             Route::get('/reports', [ReportController::class, 'station']);
         });
 

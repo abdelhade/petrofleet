@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ $title }} | PETROFLEET</title>
+  @vite('resources/css/app.css')
   <link rel="stylesheet" href="/style.css">
   <style>
     body{margin:0;background:#f9fafb;font-family:Arial,"Segoe UI",Tahoma,sans-serif;color:#111827}
@@ -86,14 +87,21 @@ const API = '/api/v1';
 const token = localStorage.getItem('petrofleet_token');
 let currentEditId = null;
 let rows = [];
+const isSuperAdmin = CURRENT_ROLE === 'super_admin';
+const vehicleEndpoint = isSuperAdmin ? '/super-admin/vehicles' : '/company/vehicles';
+const driverEndpoint = isSuperAdmin ? '/super-admin/drivers' : '/company/drivers';
+const fuelTypeEndpoint = isSuperAdmin ? '/super-admin/fuel-types' : '/company/fuel-types';
 const arabicColumns = {
   id:'المعرف', name:'الاسم', billing_type:'نظام الدفع', balance:'الرصيد', credit_limit:'الحد الائتماني',
   status:'الحالة', code:'الكود', latitude:'خط العرض', longitude:'خط الطول',
   geofence_radius_meters:'نطاق الجغرافية', username:'اسم المستخدم', full_name:'الاسم الكامل',
   role:'الدور', company_id:'الشركة', station_id:'المحطة', plate_number:'رقم اللوحة',
-  model:'الطراز', phone:'الهاتف', national_id:'الرقم القومي', is_locked:'مقفل',
+  company_name:'الشركة', model:'الطراز', fuel_type_id:'نوع الوقود', fuel_type_name:'نوع الوقود',
+  max_liters_per_tx:'حد العملية (لتر)', daily_limit_liters:'الحد اليومي (لتر)',
+  monthly_limit_liters:'الحد الشهري (لتر)', phone:'الهاتف', national_id:'الرقم القومي', is_locked:'مقفل',
   price_per_liter:'سعر اللتر', action:'الإجراء', entity_type:'نوع الكيان', entity_id:'معرف الكيان',
   ip_address:'عنوان IP', created_at:'وقت الإنشاء', tag_uid:'كود البطاقة', vehicle_id:'المركبة',
+  device_code:'كود الجهاز',
   last_scanned_at:'آخر مسح', available:'الرصيد المتاح', transaction_code:'رقم المعاملة',
   liters:'اللترات', total_amount:'الإجمالي', station_name:'المحطة', transactions:'عدد المعاملات',
   sales:'المبيعات', active_workers:'العمال النشطون', device_id:'الجهاز', started_at:'بداية الشيفت'
@@ -101,25 +109,72 @@ const arabicColumns = {
 
 const config = {
   companies: { endpoint:'/super-admin/companies', columns:['id','name','billing_type','balance','credit_limit','status'], fields:[
+    ['billing_type','نظام الدفع','select:prepaid,postpaid'],['credit_limit','الحد الائتماني','number'],['status','الحالة','select:active,suspended']
+  ], createFields:[
     ['name','اسم الشركة','text'],['admin_username','اسم المدير','text'],['admin_password','كلمة مرور المدير','password'],
     ['billing_type','نظام الدفع','select:prepaid,postpaid'],['initial_balance','الرصيد الافتتاحي','number'],['credit_limit','الحد الائتماني','number']
-  ], create:'/super-admin/companies' },
+  ], createRequiredFields:['name','admin_username','admin_password'], create:'/super-admin/companies', update:'/super-admin/companies' },
   stations: { endpoint:'/super-admin/stations', columns:['id','name','code','latitude','longitude','geofence_radius_meters','status'], fields:[
+    ['name','اسم المحطة','text'],['latitude','خط العرض','number'],['longitude','خط الطول','number'],
+    ['geofence_radius_meters','نطاق الجغرافيا','number'],['city','المدينة','text'],['address','العنوان','text'],['status','الحالة','select:active,inactive,suspended']
+  ], createFields:[
     ['name','اسم المحطة','text'],['code','كود المحطة','text'],['latitude','خط العرض','number'],['longitude','خط الطول','number'],
-    ['geofence_radius_meters','نطاق الجيofence','number'],['city','المدينة','text'],['address','العنوان','text']
-  ], create:'/super-admin/stations', update:'/super-admin/stations' },
+    ['geofence_radius_meters','نطاق الجغرافيا','number'],['city','المدينة','text'],['address','العنوان','text']
+  ], createRequiredFields:['name','code','latitude','longitude'], create:'/super-admin/stations', update:'/super-admin/stations' },
   users: { endpoint:'/super-admin/users', columns:['id','username','full_name','role','status','company_id','station_id'], fields:[
-    ['full_name','الاسم','text'],['status','الحالة','select:active,suspended'],['phone','الهاتف','text']
-  ], update:'/super-admin/users' },
-  vehicles: { endpoint:'/super-admin/transactions', columns:['id','plate_number','model','status'], fields:[
-    ['plate_number','رقمة اللوحة','text'],['model','الطراز','text'],['fuel_type_id','نوع الوقود','number'],['status','الحالة','select:active,suspended']
-  ] },
-  drivers: { endpoint:'/company/drivers', columns:['id','name','phone','national_id','status','is_locked'], fields:[
-    ['name','اسم السائق','text'],['phone','الهاتف','text'],['national_id','الرقم القومي','text'],['pin','PIN','password']
-  ], create:'/company/drivers' },
+    ['username','اسم المستخدم','text'],['password','كلمة المرور الجديدة (اختياري)','password'],
+    ['full_name','الاسم','text'],['role','الدور','select:roles'],['company_id','الشركة','select:companies'],
+    ['station_id','المحطة','select:stations'],['status','الحالة','select:active,suspended'],['phone','الهاتف','text']
+  ], createFields:[
+    ['full_name','الاسم','text'],['username','اسم المستخدم','text'],['password','كلمة المرور','password'],
+    ['role','الدور','select:roles'],['company_id','الشركة','select:companies'],['station_id','المحطة','select:stations'],
+    ['phone','الهاتف','text'],['status','الحالة','select:active,suspended']
+  ], lookups:{companies:'/super-admin/companies',stations:'/super-admin/stations'},
+  createRequiredFields:['full_name','username','password','role'], requiredFields:['username','role'],
+  create:'/super-admin/users', update:'/super-admin/users' },
+  vehicles: {
+    endpoint:vehicleEndpoint,
+    columns:isSuperAdmin?['id','company_name','plate_number','model','fuel_type_name','status']:['id','plate_number','model','fuel_type_name','status'],
+    fields:isSuperAdmin?[
+      ['plate_number','رقم اللوحة','text'],['model','الطراز','text'],['fuel_type_id','نوع الوقود','select:fuel-types'],
+      ['max_liters_per_tx','حد العملية (لتر)','number'],['daily_limit_liters','الحد اليومي (لتر)','number'],
+      ['monthly_limit_liters','الحد الشهري (لتر)','number'],['status','الحالة','select:active,suspended']
+    ]:[
+      ['model','الطراز','text'],['fuel_type_id','نوع الوقود','select:fuel-types'],
+      ['max_liters_per_tx','حد العملية (لتر)','number'],['daily_limit_liters','الحد اليومي (لتر)','number'],
+      ['monthly_limit_liters','الحد الشهري (لتر)','number'],['status','الحالة','select:active,suspended']
+    ],
+    createFields:[
+      ...(isSuperAdmin?[['company_id','الشركة','select:companies']]:[]),
+      ['plate_number','رقم اللوحة','text'],['model','الطراز','text'],['fuel_type_id','نوع الوقود','select:fuel-types'],
+      ['max_liters_per_tx','حد العملية (لتر)','number'],['daily_limit_liters','الحد اليومي (لتر)','number'],
+      ['monthly_limit_liters','الحد الشهري (لتر)','number']
+    ],
+    lookups:{...(isSuperAdmin?{companies:'/super-admin/companies'}:{}),'fuel-types':fuelTypeEndpoint},
+    createRequiredFields:[...(isSuperAdmin?['company_id']:[]),'plate_number','model','fuel_type_id'],
+    create:vehicleEndpoint,update:vehicleEndpoint
+  },
+  drivers: {
+    endpoint:driverEndpoint,
+    columns:isSuperAdmin?['id','company_name','name','phone','national_id','status','is_locked']:['id','name','phone','national_id','status','is_locked'],
+    fields:[
+      ['name','اسم السائق','text'],['phone','الهاتف','text'],['national_id','الرقم القومي','text'],
+      ['pin','PIN جديد (اختياري)','password'],['status','الحالة','select:active,suspended']
+    ],
+    createFields:[
+      ...(isSuperAdmin?[['company_id','الشركة','select:companies']]:[]),
+      ['name','اسم السائق','text'],['phone','الهاتف','text'],['national_id','الرقم القومي','text'],['pin','PIN','password']
+    ],
+    lookups:isSuperAdmin?{companies:'/super-admin/companies'}:{},
+    createRequiredFields:[...(isSuperAdmin?['company_id']:[]),'name','pin'],
+    create:driverEndpoint,update:driverEndpoint
+  },
   'fuel-types': { endpoint:'/super-admin/fuel-types', columns:['id','code','name','price_per_liter'], fields:[
     ['price_per_liter','سعر لتر الوقود','number']
-  ] },
+  ], createFields:[
+    ['code','كود الوقود','text'],['name','اسم الوقود','text'],['price_per_liter','سعر لتر الوقود','number']
+  ], createRequiredFields:['code','name','price_per_liter'], requiredFields:['price_per_liter'],
+  create:'/super-admin/fuel-types', update:'/super-admin/fuel-types', updateMethod:'PUT' },
   'audit-logs': { endpoint:'/super-admin/audit-logs', columns:['id','action','entity_type','entity_id','ip_address','created_at'], fields:[] },
   cards: { endpoint:'/company/cards', columns:['id','tag_uid','status','vehicle_id','last_scanned_at'], fields:[
     ['status','الحالة','select:active,suspended,revoked,lost,replaced'],['reason','السبب','text'],['replacement_tag_uid','UID البديل','text']
@@ -128,14 +183,35 @@ const config = {
   transactions: { endpoint:'/company/transactions', columns:['id','transaction_code','created_at','plate_number','liters','total_amount','station_name'], fields:[] },
   'station-dashboard': { endpoint:'/station/dashboard', columns:['station_id','transactions','liters','sales','active_workers'], fields:[] },
   'station-workers': { endpoint:'/station/workers', columns:['id','username','full_name','role','status'], fields:[] },
-  'station-devices': { endpoint:'/station/transactions', columns:['id','transaction_code','liters','total_amount','created_at'], fields:[] },
-  'worker-shift': { endpoint:'/worker/shift', columns:['id','station_id','device_id','started_at','status'], fields:[
-    ['device_code','كود جهاز POS','text'],['opening_cash','رصيد بداية الشيفت','number']
-  ] },
+  'station-devices': {
+    endpoint:'/station/devices', columns:['id','station_name','device_code','name','status'],
+    fields:isSuperAdmin?[
+      ['name','اسم الجهاز','text'],['device_type','نوع الجهاز','text'],['status','الحالة','select:active,inactive,suspended']
+    ]:[],
+    createFields:isSuperAdmin?[
+      ['station_id','المحطة','select:stations'],['device_code','كود الجهاز','text'],
+      ['name','اسم الجهاز','text'],['device_type','نوع الجهاز','text']
+    ]:null,
+    lookups:isSuperAdmin?{stations:'/super-admin/stations'}:{},
+    createRequiredFields:['station_id','device_code','name'],
+    create:isSuperAdmin?'/super-admin/devices':null,
+    update:isSuperAdmin?'/super-admin/devices':null
+  },
+  'worker-shift': {
+    endpoint:'/worker/shift', columns:['id','station_id','device_id','started_at','status'], fields:[],
+    createFields:CURRENT_ROLE==='super_admin'?null:[
+      ['device_code','كود جهاز POS','text'],['opening_cash','رصيد بداية الشيفت','number']
+    ],
+    create:CURRENT_ROLE==='super_admin'?null:'/worker/shift/start',
+    createRequiredFields:['device_code']
+  },
   'worker-history': { endpoint:'/worker/history', columns:['id','transaction_code','plate_number','liters','total_amount','created_at'], fields:[] }
 };
 
 async function api(path, options={}) {
+  if(typeof path!=='string'||!path.startsWith('/')){
+    throw new Error('مسار API غير مضبوط لهذه الصفحة');
+  }
   const response = await fetch(API + path, {
     ...options,
     headers:{'Content-Type':'application/json','Accept':'application/json','Authorization':'Bearer '+token,...(options.headers||{})}
@@ -152,6 +228,7 @@ async function api(path, options={}) {
 }
 
 function flattenData(data){
+  if(Array.isArray(data?.data?.fuels))return data.data.fuels;
   if(Array.isArray(data))return data;
   if(data?.data?.data && Array.isArray(data.data.data))return data.data.data;
   if(Array.isArray(data?.data))return data.data;
@@ -182,10 +259,11 @@ async function load(){
 }
 
 function renderTable(c,data){
-  document.getElementById('table-head').innerHTML=c.columns.map(k=>`<th>${arabicColumns[k]||k}</th>`).join('')+(c.fields.length?'<th>إجراء</th>':'');
+  const canEdit=Boolean(c.update&&c.fields.length);
+  document.getElementById('table-head').innerHTML=c.columns.map(k=>`<th>${arabicColumns[k]||k}</th>`).join('')+(canEdit?'<th>إجراء</th>':'');
   document.getElementById('table-body').innerHTML=data.length?data.map((r,i)=>`
     <tr>${c.columns.map(k=>`<td>${displayValue(r,k)}</td>`).join('')}
-    ${c.fields.length?`<td><button class="muted" type="button" onclick="editRow(${i})">تعديل</button></td>`:''}
+    ${canEdit?`<td><button class="muted" type="button" onclick="editRow(${i})">تعديل</button></td>`:''}
     </tr>`).join(''):`<tr><td>لا توجد بيانات</td></tr>`;
   if(typeof lucide!=='undefined')lucide.createIcons();
 }
@@ -196,23 +274,93 @@ function showMessage(text,success=true){
   setTimeout(()=>el.classList.add('hidden'),5000);
 }
 
-function openForm(row=null){
-  const c=config[RESOURCE];currentEditId=row?.id??null;
-  document.getElementById('crud-form').classList.remove('hidden');
-  document.getElementById('form-fields').innerHTML=c.fields.map(([key,label,type])=>{
-    if(type.startsWith('select:')){
-      const values=type.split(':')[1].split(',');
-      return `<label>${label}<select name="${key}">${values.map(v=>`<option value="${v}" ${row?.[key]==v?'selected':''}>${v}</option>`).join('')}</select></label>`;
-    }
-    return `<label>${label}<input name="${key}" type="${type==='number'?'number':type==='password'?'password':'text'}" value="${row?.[key]??''}" ${key==='plate_number'||key==='name'?'required':''}></label>`;
-  }).join('');
+function escapeHtml(value){
+  return String(value).replace(/[&<>"']/g,character=>({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  })[character]);
 }
 
-function editRow(index){openForm(rows[index])}
+async function openForm(row=null){
+  const c=config[RESOURCE];currentEditId=row?.id??null;
+  const creating=!row;
+  const fields=creating?(c.createFields||[]):c.fields;
+  const lookupOptions={};
+  if(c.lookups){
+    await Promise.all(Object.entries(c.lookups).map(async([name,path])=>{
+      lookupOptions[name]=flattenData(await api(path));
+    }));
+  }
+  document.getElementById('crud-form').classList.remove('hidden');
+  document.getElementById('form-fields').innerHTML=fields.map(([key,label,type])=>{
+    if(type.startsWith('select:')){
+      const source=type.slice('select:'.length);
+      if(source==='roles'){
+        const roleLabels={
+          company_admin:'مدير شركة',
+          station_admin:'مدير محطة',
+          super_admin:'مدير النظام (سوبر أدمن)',
+          attendant:'مستخدم / عامل محطة',
+          worker:'مستخدم POS'
+        };
+        const options=Object.entries(roleLabels).map(([value,text])=>
+          `<option value="${value}" ${row?.role===value||(!row&&value==='attendant')?'selected':''}>${text}</option>`
+        ).join('');
+        return `<label>${label}<select name="${key}" required>${options}</select></label>`;
+      }
+      if(lookupOptions[source]){
+        const entries=lookupOptions[source];
+        const options=entries.map(entry=>{
+          const value=source==='fuel-types'?entry.id:entry.id;
+          const text=source==='fuel-types'?entry.name:entry.name;
+          return `<option value="${escapeHtml(value)}" ${String(row?.[key]??'')===String(value)?'selected':''}>${escapeHtml(text)}</option>`;
+        }).join('');
+        const needsScope=key==='company_id'||key==='station_id';
+        const required=creating
+          ?(c.createRequiredFields||[]).includes(key)
+          :(c.requiredFields||[]).includes(key);
+        const placeholder=required?'<option value="">اختر...</option>':'';
+        return `<label${needsScope?` data-user-scope="${key==='company_id'?'company':'station'}"`:''}>${label}<select name="${key}" ${required?'required':''}>${placeholder}${options}</select></label>`;
+      }
+      const values=type.split(':')[1].split(',');
+      const required=!creating&&(c.requiredFields||[]).includes(key);
+      return `<label>${label}<select name="${key}" ${required?'required':''}>${values.map(v=>`<option value="${v}" ${row?.[key]==v||(!row&&key==='status'&&v==='active')?'selected':''}>${v}</option>`).join('')}</select></label>`;
+    }
+    const required=creating
+      ?(c.createRequiredFields||[]).includes(key)
+      :(c.requiredFields||[]).includes(key);
+    return `<label>${label}<input name="${key}" type="${type==='number'?'number':type==='password'?'password':'text'}" value="${row?.[key]??''}" ${required?'required':''}></label>`;
+  }).join('');
+  if(RESOURCE==='users'){
+    const roleSelect=document.querySelector('#form-fields select[name="role"]');
+    const updateScopeFields=()=>{
+      const role=roleSelect.value;
+      const companySelect=document.querySelector('#form-fields select[name="company_id"]');
+      const stationSelect=document.querySelector('#form-fields select[name="station_id"]');
+      const companyField=companySelect.closest('[data-user-scope]');
+      const stationField=stationSelect.closest('[data-user-scope]');
+      const needsCompany=role==='company_admin';
+      const needsStation=['station_admin','attendant','worker'].includes(role);
+      companyField.hidden=!needsCompany;
+      companySelect.disabled=!needsCompany;
+      companySelect.required=needsCompany&&(creating||(c.requiredFields||[]).includes('company_id'));
+      stationField.hidden=!needsStation;
+      stationSelect.disabled=!needsStation;
+      stationSelect.required=needsStation&&(creating||(c.requiredFields||[]).includes('station_id'));
+    };
+    roleSelect.addEventListener('change',updateScopeFields);
+    updateScopeFields();
+  }
+}
 
-document.getElementById('new-btn').addEventListener('click',()=>{
-  if(!config[RESOURCE].fields.length || ['wallet','transactions','audit-logs','station-dashboard','station-workers','station-devices','worker-history'].includes(RESOURCE))return;
-  openForm();
+function editRow(index){openForm(rows[index]).catch(error=>showMessage(error.message,false))}
+
+const newButton=document.getElementById('new-btn');
+if(!config[RESOURCE]?.create||!Array.isArray(config[RESOURCE]?.createFields)){
+  newButton.classList.add('hidden');
+}
+newButton.addEventListener('click',()=>{
+  if(!config[RESOURCE]?.create||!Array.isArray(config[RESOURCE]?.createFields))return;
+  openForm().catch(error=>showMessage(error.message,false));
 });
 document.getElementById('cancel-btn').addEventListener('click',()=>document.getElementById('crud-form').classList.add('hidden'));
 document.getElementById('reload-btn').addEventListener('click',load);
@@ -221,12 +369,18 @@ document.getElementById('crud-form').addEventListener('submit',async e=>{
   const c=config[RESOURCE];const fd=new FormData(e.target);const body={};
   fd.forEach((value,key)=>{
     if(value==='')return;
-    const item=c.fields.find(([field])=>field===key);
-    body[key]=item?.[2]==='number'||item?.[2]==='password'?value:value;
+    body[key]=value;
   });
-  let path=c.create;let method='POST';
-  if(currentEditId && c.update){path=c.update+'/'+currentEditId;method='PATCH';if(RESOURCE==='stations')method='PATCH'}
-  try{await api(path,{method,body:JSON.stringify(body)});showMessage('تم الحفظ بنجاح',true);document.getElementById('crud-form').classList.add('hidden');await load()}
+  let path=currentEditId?c.update:c.create;
+  let method=currentEditId?(c.updateMethod||'PATCH'):'POST';
+  if(!path){showMessage('لا يوجد مسار حفظ لهذا النموذج',false);return}
+  if(currentEditId)path=path+'/'+currentEditId;
+  try{
+    const res=await api(path,{method,body:JSON.stringify(body)});
+    showMessage(res.message||'تم الحفظ بنجاح',true);
+    document.getElementById('crud-form').classList.add('hidden');
+    await load();
+  }
   catch(err){showMessage(err.message,false)}
 });
 if(token)load();else window.location.replace('/login');
