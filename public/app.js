@@ -268,6 +268,8 @@ async function handleLogout(event) {
 // ----------------------------------------------------
 // 1. SUPER ADMIN CONTROLLER
 // ----------------------------------------------------
+let currentViewedCompanyId = null;
+
 function switchAdminTab(tabKey) {
   document.querySelectorAll('.admin-tab-btn').forEach(b => {
     b.className = 'admin-tab-btn px-4 py-2.5 text-sm font-bold border-b-2 border-transparent text-neutral-500 hover:text-neutral-900 whitespace-nowrap';
@@ -276,6 +278,10 @@ function switchAdminTab(tabKey) {
 
   document.getElementById(`admin-tab-${tabKey}`).className = 'admin-tab-btn px-4 py-2.5 text-sm font-bold border-b-2 border-[#0047AB] text-[#0047AB] whitespace-nowrap';
   document.getElementById(`admin-content-${tabKey}`).classList.remove('hidden');
+
+  if (tabKey === 'companies') {
+    closeCompanyView();
+  }
 
   if (window.lucide) window.lucide.createIcons();
 }
@@ -309,11 +315,12 @@ async function loadSuperAdminCompanies() {
 
     res.data.forEach(c => {
       const tr = document.createElement('tr');
-      tr.className = 'hover:bg-neutral-50 transition';
+      tr.className = 'hover:bg-blue-50/40 transition cursor-pointer';
+      tr.onclick = () => openCompanyView(c.id);
       tr.innerHTML = `
-        <td class="p-3.5 font-bold text-neutral-900">
+        <td class="p-3.5 font-bold text-[#0047AB] hover:underline">
           ${c.name}
-          <div class="text-[10px] text-neutral-500 font-normal">مدير الحساب: ${c.admin_username || '-'}</div>
+          <div class="text-[10px] text-neutral-500 font-normal no-underline">مدير الحساب: ${c.admin_username || '-'}</div>
         </td>
         <td class="p-3.5">
           <span class="px-2 py-0.5 rounded text-[11px] font-bold ${c.billing_type === 'prepaid' ? 'bg-blue-50 text-[#0047AB] border border-blue-200' : 'bg-amber-50 text-amber-800 border border-amber-200'}">
@@ -329,14 +336,19 @@ async function loadSuperAdminCompanies() {
         <td class="p-3.5">${c.vehicle_count} سيارة</td>
         <td class="p-3.5">${c.driver_count} سائق</td>
         <td class="p-3.5">
-          <button onclick="toggleCompanyStatus(${c.id}, '${c.status}')" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold ${c.status === 'active' ? 'bg-neutral-900 text-white' : 'bg-amber-100 text-amber-800 border border-amber-300'}">
+          <button onclick="event.stopPropagation(); toggleCompanyStatus(${c.id}, '${c.status}')" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold ${c.status === 'active' ? 'bg-neutral-900 text-white' : 'bg-amber-100 text-amber-800 border border-amber-300'}">
             ${c.status === 'active' ? 'نشط' : 'موقوف'}
           </button>
         </td>
         <td class="p-3.5 text-center">
-          <button onclick="openDepositModal(${c.id}, '${c.name}')" class="bg-[#0047AB] hover:bg-[#003380] text-white px-2.5 py-1 rounded-lg text-xs font-bold transition shadow-sm">
-            تغذية رصيد
-          </button>
+          <div class="inline-flex items-center gap-1.5">
+            <button onclick="event.stopPropagation(); openCompanyView(${c.id})" class="bg-neutral-900 hover:bg-neutral-800 text-white px-2.5 py-1 rounded-lg text-xs font-bold transition">
+              عرض
+            </button>
+            <button onclick="event.stopPropagation(); openDepositModal(${c.id}, '${c.name}')" class="bg-[#0047AB] hover:bg-[#003380] text-white px-2.5 py-1 rounded-lg text-xs font-bold transition shadow-sm">
+              تغذية رصيد
+            </button>
+          </div>
         </td>
       `;
       tbody.appendChild(tr);
@@ -344,6 +356,119 @@ async function loadSuperAdminCompanies() {
   } catch (err) {
     console.error('Load SA Companies Error:', err);
   }
+}
+
+async function openCompanyView(companyId) {
+  try {
+    const res = await authFetch(`${API_BASE}/super-admin/companies/${companyId}`);
+    if (!res.success) {
+      alert(res.message || 'تعذر تحميل بيانات الشركة');
+      return;
+    }
+
+    currentViewedCompanyId = companyId;
+    const { company, stats, vehicles, drivers, transactions, ledger } = res.data;
+
+    document.getElementById('sa-companies-list-view').classList.add('hidden');
+    document.getElementById('sa-company-detail-view').classList.remove('hidden');
+
+    document.getElementById('cd-name').textContent = company.name;
+    document.getElementById('cd-billing-badge').textContent = company.billing_type === 'prepaid' ? 'مسبق الدفع' : 'آجل';
+    document.getElementById('cd-status-badge').textContent = company.status === 'active' ? 'نشط' : 'موقوف';
+    document.getElementById('cd-status-badge').className = company.status === 'active'
+      ? 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-neutral-900 text-white'
+      : 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300';
+    document.getElementById('cd-meta').textContent = `مدير الأسطول: ${company.admin_name || '-'} (${company.admin_username || '-'})`;
+
+    document.getElementById('cd-btn-toggle').onclick = () => toggleCompanyStatus(company.id, company.status);
+    document.getElementById('cd-btn-toggle').textContent = company.status === 'active' ? 'إيقاف الشركة' : 'تفعيل الشركة';
+    document.getElementById('cd-btn-deposit').onclick = () => openDepositModal(company.id, company.name);
+
+    document.getElementById('cd-balance').textContent = `${Number(company.balance).toLocaleString('en-US', { minimumFractionDigits: 2 })} ج.م`;
+    document.getElementById('cd-credit-limit').textContent = `الحد الائتماني: ${Number(company.credit_limit).toLocaleString('en-US', { minimumFractionDigits: 2 })} ج.م`;
+    document.getElementById('cd-month-liters').textContent = `${Number(stats.month_liters).toLocaleString('en-US', { minimumFractionDigits: 1 })} L`;
+    document.getElementById('cd-month-cost').textContent = `${Number(stats.month_cost).toLocaleString('en-US', { minimumFractionDigits: 2 })} ج.م`;
+    document.getElementById('cd-vehicles-count').textContent = stats.vehicles_count;
+    document.getElementById('cd-nfc-count').textContent = `${stats.active_nfc_tags} NFC مفعلة`;
+    document.getElementById('cd-drivers-count').textContent = stats.drivers_count;
+    document.getElementById('cd-tx-count').textContent = `${stats.month_tx_count} عملية هذا الشهر`;
+
+    // Vehicles table
+    const vBody = document.getElementById('cd-vehicles-body');
+    vBody.innerHTML = vehicles.length ? vehicles.map(v => `
+      <tr class="hover:bg-neutral-50">
+        <td class="p-3 font-bold text-neutral-900">${v.plate_number}</td>
+        <td class="p-3">${v.model}</td>
+        <td class="p-3"><span class="px-2 py-0.5 rounded bg-blue-50 text-[#0047AB] font-bold">${v.fuel_name || '-'}</span></td>
+        <td class="p-3 font-mono">${v.tag_uid || '<span class="text-neutral-400">غير مربوط</span>'}</td>
+        <td class="p-3 font-mono">${Number(v.daily_limit_liters)} L</td>
+        <td class="p-3 font-mono">${Number(v.monthly_limit_liters)} L</td>
+        <td class="p-3 font-mono font-bold text-amber-700">${Number(v.consumed_month_liters).toFixed(1)} L</td>
+      </tr>
+    `).join('') : '<tr><td colspan="7" class="p-4 text-center text-neutral-400">لا توجد سيارات مسجلة</td></tr>';
+
+    // Drivers table
+    const dBody = document.getElementById('cd-drivers-body');
+    dBody.innerHTML = drivers.length ? drivers.map(d => `
+      <tr class="hover:bg-neutral-50">
+        <td class="p-3 font-bold text-neutral-900">${d.name}</td>
+        <td class="p-3 font-mono">${d.phone || '-'}</td>
+        <td class="p-3">${d.is_locked ? '<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-bold text-[10px]">مقفل</span>' : '<span class="px-2 py-0.5 rounded bg-neutral-900 text-white font-bold text-[10px]">نشط</span>'}</td>
+        <td class="p-3 font-mono font-bold">${d.total_trips || 0}</td>
+      </tr>
+    `).join('') : '<tr><td colspan="4" class="p-4 text-center text-neutral-400">لا يوجد سائقون مسجلون</td></tr>';
+
+    // Transactions table
+    const tBody = document.getElementById('cd-transactions-body');
+    tBody.innerHTML = transactions.length ? transactions.map(tx => `
+      <tr class="hover:bg-neutral-50">
+        <td class="p-3 font-mono font-bold">${tx.transaction_code}</td>
+        <td class="p-3 text-neutral-500">${new Date(tx.created_at).toLocaleString('ar-EG')}</td>
+        <td class="p-3">${tx.station_name || '-'}</td>
+        <td class="p-3 font-bold text-[#0047AB]">${tx.plate_number || '-'}</td>
+        <td class="p-3">${tx.driver_name || '-'}</td>
+        <td class="p-3 font-mono font-bold">${Number(tx.liters).toFixed(1)} L</td>
+        <td class="p-3 font-mono font-bold text-neutral-900">${Number(tx.total_amount).toFixed(2)} ج.م</td>
+      </tr>
+    `).join('') : '<tr><td colspan="7" class="p-4 text-center text-neutral-400">لا توجد عمليات مسجلة</td></tr>';
+
+    // Ledger table
+    const lBody = document.getElementById('cd-ledger-body');
+    lBody.innerHTML = ledger.length ? ledger.map(l => `
+      <tr class="hover:bg-neutral-50">
+        <td class="p-3 text-neutral-500">${new Date(l.created_at).toLocaleString('ar-EG')}</td>
+        <td class="p-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${l.entry_type === 'credit' ? 'bg-blue-50 text-[#0047AB]' : 'bg-amber-50 text-amber-800'}">${l.entry_type === 'credit' ? 'إيداع' : 'خصم'}</span></td>
+        <td class="p-3 font-mono font-bold ${l.entry_type === 'credit' ? 'text-[#0047AB]' : 'text-amber-700'}">${l.entry_type === 'credit' ? '+' : '-'}${Number(l.amount).toLocaleString('en-US', { minimumFractionDigits: 2 })} ج.م</td>
+        <td class="p-3 font-mono font-bold text-neutral-900">${Number(l.balance_after).toLocaleString('en-US', { minimumFractionDigits: 2 })} ج.م</td>
+        <td class="p-3">${l.description}</td>
+      </tr>
+    `).join('') : '<tr><td colspan="5" class="p-4 text-center text-neutral-400">لا توجد قيود مالية</td></tr>';
+
+    switchCompanyDetailTab('vehicles');
+    if (window.lucide) window.lucide.createIcons();
+  } catch (err) {
+    console.error('Open Company View Error:', err);
+  }
+}
+
+function closeCompanyView() {
+  currentViewedCompanyId = null;
+  const listEl = document.getElementById('sa-companies-list-view');
+  const detailEl = document.getElementById('sa-company-detail-view');
+  if (listEl) listEl.classList.remove('hidden');
+  if (detailEl) detailEl.classList.add('hidden');
+}
+
+function switchCompanyDetailTab(tabKey) {
+  document.querySelectorAll('.cd-tab-btn').forEach(b => {
+    b.className = 'cd-tab-btn px-4 py-2 text-xs font-bold border-b-2 border-transparent text-neutral-500 hover:text-neutral-900 whitespace-nowrap';
+  });
+  document.querySelectorAll('.cd-tab-content').forEach(c => c.classList.add('hidden'));
+
+  const btn = document.getElementById(`cd-tab-${tabKey}`);
+  const content = document.getElementById(`cd-content-${tabKey}`);
+  if (btn) btn.className = 'cd-tab-btn px-4 py-2 text-xs font-bold border-b-2 border-[#0047AB] text-[#0047AB] whitespace-nowrap';
+  if (content) content.classList.remove('hidden');
 }
 
 async function toggleCompanyStatus(id, currentStatus) {
@@ -358,6 +483,9 @@ async function toggleCompanyStatus(id, currentStatus) {
   if (res.success) {
     loadSuperAdminCompanies();
     loadSuperAdminDashboard();
+    if (currentViewedCompanyId === Number(id)) {
+      openCompanyView(id);
+    }
   } else {
     alert(res.message);
   }
@@ -386,6 +514,9 @@ async function submitDeposit(e) {
     closeModal('modal-deposit');
     loadSuperAdminCompanies();
     loadSuperAdminDashboard();
+    if (currentViewedCompanyId === Number(companyId)) {
+      openCompanyView(companyId);
+    }
   } else {
     alert(res.message);
   }
@@ -1081,11 +1212,32 @@ async function submitBulkImport() {
 // 3. STATION ATTENDANT (POS) CONTROLLER
 // ----------------------------------------------------
 let posPinBuffer = '';
+let posIdentifyMode = 'nfc';
+let posActiveShift = null;
 
 function initAttendantPos() {
   document.getElementById('pos-station-name').textContent = currentUser.station_name || 'محطة الوقود';
   document.getElementById('pos-attendant-name').textContent = `العامل: ${currentUser.full_name}`;
+  authFetch(`${API_BASE}/worker/shift`).then((res) => {
+    posActiveShift = res?.success ? res.data : null;
+  }).catch(() => {});
   resetPosScanner();
+}
+
+function switchPosMode(mode) {
+  posIdentifyMode = mode;
+  ['nfc', 'qr', 'manual'].forEach((m) => {
+    const btn = document.getElementById(`pos-mode-${m}`);
+    const panel = document.getElementById(`pos-panel-${m}`);
+    if (!btn || !panel) return;
+    if (m === mode) {
+      btn.className = 'py-1.5 rounded-lg bg-[#0047AB] text-white transition';
+      panel.classList.remove('hidden');
+    } else {
+      btn.className = 'py-1.5 rounded-lg text-neutral-700 transition';
+      panel.classList.add('hidden');
+    }
+  });
 }
 
 function resetPosScanner() {
@@ -1100,27 +1252,35 @@ function resetPosScanner() {
 }
 
 async function executePosNfcScan() {
-  const tagUid = document.getElementById('pos-demo-nfc-select').value;
   const btn = document.getElementById('btn-scan-nfc');
   btn.disabled = true;
-  btn.innerHTML = '<span class="animate-spin inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full"></span> جاري التحقق من السيرفر وتشفير NTAG...';
+  btn.innerHTML = '<span class="animate-spin inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full"></span> جاري التحقق من السيرفر...';
 
   try {
-    // Hardware GPS emulation (station coordinates with minor realistic drift of 12 meters)
     const simulatedGps = { lat: 30.01318, lng: 31.43288 };
+    const payload = {
+      method: posIdentifyMode,
+      device_code: posActiveShift?.device?.device_code || undefined,
+      gps_lat: simulatedGps.lat,
+      gps_lng: simulatedGps.lng,
+      station_id: currentUser.station_id
+    };
 
-    const res = await authFetch(`${API_BASE}/fueling/verify-tag`, {
+    if (posIdentifyMode === 'nfc') {
+      payload.tag_uid = (document.getElementById('pos-nfc-uid-input')?.value || document.getElementById('pos-demo-nfc-select').value).trim();
+    } else if (posIdentifyMode === 'qr') {
+      payload.qr_payload = (document.getElementById('pos-qr-payload-input')?.value || '').trim();
+    } else {
+      payload.plate_number = (document.getElementById('pos-manual-plate-input')?.value || '').trim();
+    }
+
+    const res = await authFetch(`${API_BASE}/fueling/verify-vehicle`, {
       method: 'POST',
-      body: JSON.stringify({
-        tag_uid: tagUid,
-        gps_lat: simulatedGps.lat,
-        gps_lng: simulatedGps.lng,
-        station_id: currentUser.station_id
-      })
+      body: JSON.stringify(payload)
     });
 
     btn.disabled = false;
-    btn.innerHTML = '<i data-lucide="scan" class="w-4 h-4"></i> مسح الشريحة والتحقق من السيرفر';
+    btn.innerHTML = '<i data-lucide="scan" class="w-4 h-4"></i> التحقق من السيارة';
 
     if (!res.success) {
       alert(`رفض التموين: ${res.message}`);
@@ -1253,7 +1413,8 @@ async function executePosFuelingConfirm() {
         driver_pin: driverPin,
         gps_lat: 30.01318,
         gps_lng: 31.43288,
-        device_id: 'SUNMI-V2-POS-01'
+        device_id: posActiveShift?.device?.device_code || 'SUNMI-V2-POS-01',
+        verification_method: verifiedPosData.verification_method || posIdentifyMode
       })
     });
 

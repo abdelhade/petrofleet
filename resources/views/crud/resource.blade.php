@@ -46,6 +46,7 @@
       <a href="/company/transactions">معاملات الشركة</a>
     @endif
     @if(auth()->user()?->hasAnyRole(['attendant','worker','station_admin','super_admin']))
+      <a href="/worker/app">تطبيق العامل (NFC / QR / يدوي)</a>
       <a href="/station/dashboard">لوحة المحطة</a>
       <a href="/station/workers">عمال المحطة</a>
       <a href="/station/devices">أجهزة POS</a>

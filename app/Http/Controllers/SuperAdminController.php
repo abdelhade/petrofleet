@@ -86,6 +86,127 @@ class SuperAdminController extends Controller
     }
 
     /**
+     * Show single Company full details (profile, vehicles, drivers, transactions, ledger)
+     */
+    public function showCompany($id)
+    {
+        $company = Company::with(['users' => function ($q) {
+            $q->where('role', 'company_admin');
+        }])->findOrFail($id);
+
+        $adminUser = $company->users->first();
+
+        $vehicles = Vehicle::with(['fuelType', 'nfcTag'])
+            ->where('company_id', $company->id)
+            ->withSum(['transactions as consumed_month_liters' => function ($q) {
+                $q->whereMonth('created_at', now()->month)
+                    ->whereYear('created_at', now()->year)
+                    ->where('status', 'completed');
+            }], 'liters')
+            ->orderBy('created_at', 'desc')
+            ->get()
+            ->map(fn($v) => [
+                'id' => $v->id,
+                'plate_number' => $v->plate_number,
+                'model' => $v->model,
+                'fuel_name' => $v->fuelType?->name,
+                'price_per_liter' => $v->fuelType?->price_per_liter,
+                'tag_uid' => $v->nfcTag?->tag_uid,
+                'max_liters_per_tx' => $v->max_liters_per_tx,
+                'daily_limit_liters' => $v->daily_limit_liters,
+                'monthly_limit_liters' => $v->monthly_limit_liters,
+                'consumed_month_liters' => (float) ($v->consumed_month_liters ?? 0),
+                'status' => $v->status,
+            ]);
+
+        $drivers = Driver::withCount('transactions as total_trips')
+            ->where('company_id', $company->id)
+            ->orderBy('id', 'desc')
+            ->get()
+            ->map(fn($d) => [
+                'id' => $d->id,
+                'name' => $d->name,
+                'phone' => $d->phone,
+                'national_id' => $d->national_id,
+                'is_locked' => $d->locked_until && $d->locked_until > now(),
+                'locked_until' => $d->locked_until,
+                'total_trips' => $d->total_trips,
+                'status' => $d->status,
+            ]);
+
+        $transactions = FuelTransaction::with(['station', 'vehicle', 'driver', 'fuelType'])
+            ->where('company_id', $company->id)
+            ->orderBy('created_at', 'desc')
+            ->limit(25)
+            ->get()
+            ->map(fn($tx) => [
+                'id' => $tx->id,
+                'transaction_code' => $tx->transaction_code,
+                'created_at' => $tx->created_at,
+                'station_name' => $tx->station?->name,
+                'plate_number' => $tx->vehicle?->plate_number,
+                'driver_name' => $tx->driver?->name,
+                'fuel_type_name' => $tx->fuelType?->name,
+                'liters' => $tx->liters,
+                'total_amount' => $tx->total_amount,
+                'is_flagged' => $tx->is_flagged,
+            ]);
+
+        $ledger = LedgerEntry::with('transaction')
+            ->where('company_id', $company->id)
+            ->orderBy('created_at', 'desc')
+            ->limit(25)
+            ->get()
+            ->map(fn($l) => [
+                'id' => $l->id,
+                'created_at' => $l->created_at,
+                'entry_type' => $l->entry_type,
+                'amount' => $l->amount,
+                'balance_after' => $l->balance_after,
+                'description' => $l->description,
+                'transaction_code' => $l->transaction?->transaction_code,
+            ]);
+
+        $monthUsage = FuelTransaction::where('company_id', $company->id)
+            ->whereMonth('created_at', now()->month)
+            ->whereYear('created_at', now()->year)
+            ->where('status', 'completed')
+            ->selectRaw('COALESCE(SUM(liters), 0) as total_liters, COALESCE(SUM(total_amount), 0) as total_cost, COUNT(*) as tx_count')
+            ->first();
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'company' => [
+                    'id' => $company->id,
+                    'name' => $company->name,
+                    'tax_number' => $company->tax_number,
+                    'billing_type' => $company->billing_type,
+                    'balance' => $company->balance,
+                    'credit_limit' => $company->credit_limit,
+                    'status' => $company->status,
+                    'created_at' => $company->created_at,
+                    'admin_username' => $adminUser?->username,
+                    'admin_name' => $adminUser?->full_name,
+                    'admin_phone' => $adminUser?->phone,
+                ],
+                'stats' => [
+                    'vehicles_count' => $vehicles->count(),
+                    'active_nfc_tags' => $vehicles->whereNotNull('tag_uid')->count(),
+                    'drivers_count' => $drivers->count(),
+                    'month_liters' => (float) ($monthUsage->total_liters ?? 0),
+                    'month_cost' => (float) ($monthUsage->total_cost ?? 0),
+                    'month_tx_count' => (int) ($monthUsage->tx_count ?? 0),
+                ],
+                'vehicles' => $vehicles,
+                'drivers' => $drivers,
+                'transactions' => $transactions,
+                'ledger' => $ledger,
+            ],
+        ]);
+    }
+
+    /**
      * Store New Company & Default Admin
      */
     public function storeCompany(Request $request)

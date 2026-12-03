@@ -130,31 +130,167 @@
 
       <!-- TAB: COMPANIES -->
       <div id="admin-content-companies" class="admin-tab-content space-y-3">
-        <div class="flex items-center justify-between">
-          <h3 class="font-bold text-sm text-neutral-900">الشركات المتعاقدة</h3>
-          <button onclick="openModal('modal-add-company')" class="bg-[#0047AB] hover:bg-neutral-900 text-white font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-1.5 transition">
-            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-            شركة جديدة
-          </button>
+        <!-- Companies List -->
+        <div id="sa-companies-list-view" class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="font-bold text-sm text-neutral-900">الشركات المتعاقدة <span class="text-[11px] font-normal text-neutral-400 mr-1">(اضغط على الشركة للعرض)</span></h3>
+            <button onclick="openModal('modal-add-company')" class="bg-[#0047AB] hover:bg-neutral-900 text-white font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-1.5 transition">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              شركة جديدة
+            </button>
+          </div>
+
+          <div class="bg-white border border-neutral-200 rounded-2xl overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-right text-xs">
+                <thead class="bg-neutral-900 text-white font-bold">
+                  <tr>
+                    <th class="p-3">الشركة</th>
+                    <th class="p-3">النظام</th>
+                    <th class="p-3">الرصيد</th>
+                    <th class="p-3">الحد الائتماني</th>
+                    <th class="p-3">السيارات</th>
+                    <th class="p-3">السائقين</th>
+                    <th class="p-3">الحالة</th>
+                    <th class="p-3 text-center">إجراء</th>
+                  </tr>
+                </thead>
+                <tbody id="sa-companies-table-body" class="divide-y divide-neutral-200 text-neutral-700"></tbody>
+              </table>
+            </div>
+          </div>
         </div>
 
-        <div class="bg-white border border-neutral-200 rounded-2xl overflow-hidden">
-          <div class="overflow-x-auto">
-            <table class="w-full text-right text-xs">
-              <thead class="bg-neutral-900 text-white font-bold">
-                <tr>
-                  <th class="p-3">الشركة</th>
-                  <th class="p-3">النظام</th>
-                  <th class="p-3">الرصيد</th>
-                  <th class="p-3">الحد الائتماني</th>
-                  <th class="p-3">السيارات</th>
-                  <th class="p-3">السائقين</th>
-                  <th class="p-3">الحالة</th>
-                  <th class="p-3 text-center">إجراء</th>
-                </tr>
-              </thead>
-              <tbody id="sa-companies-table-body" class="divide-y divide-neutral-200 text-neutral-700"></tbody>
-            </table>
+        <!-- Single Company Detail View -->
+        <div id="sa-company-detail-view" class="space-y-4 hidden">
+          <!-- Header Bar -->
+          <div class="bg-white border border-neutral-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <button onclick="closeCompanyView()" class="px-3 py-1.5 rounded-xl bg-neutral-100 hover:bg-neutral-900 hover:text-white text-neutral-800 text-xs font-bold flex items-center gap-1.5 transition">
+                <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+                <span>الشركات</span>
+              </button>
+              <div>
+                <div class="flex items-center gap-2">
+                  <h3 id="cd-name" class="font-black text-base text-neutral-900">-</h3>
+                  <span id="cd-billing-badge" class="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-[#0047AB] border border-blue-200">-</span>
+                  <span id="cd-status-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-neutral-900 text-white">-</span>
+                </div>
+                <div id="cd-meta" class="text-[11px] text-neutral-500 mt-0.5">-</div>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <button id="cd-btn-toggle" onclick="" class="px-3 py-2 rounded-xl bg-neutral-100 hover:bg-neutral-200 text-neutral-800 text-xs font-bold transition">تغيير الحالة</button>
+              <button id="cd-btn-deposit" onclick="" class="px-3.5 py-2 rounded-xl bg-[#0047AB] hover:bg-neutral-900 text-white text-xs font-bold transition">تغذية رصيد</button>
+            </div>
+          </div>
+
+          <!-- 4 Company KPI Cards -->
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div class="bg-white border border-neutral-200 rounded-2xl p-4">
+              <span class="text-[11px] font-bold text-neutral-500">الرصيد الحالي</span>
+              <div id="cd-balance" class="text-xl font-black text-[#0047AB] font-mono mt-1">0.00 ج.م</div>
+              <div id="cd-credit-limit" class="text-[11px] text-neutral-400 mt-1">الحد: 0.00 ج.م</div>
+            </div>
+            <div class="bg-white border border-neutral-200 rounded-2xl p-4">
+              <span class="text-[11px] font-bold text-neutral-500">استهلاك الشهر</span>
+              <div id="cd-month-liters" class="text-xl font-black text-neutral-900 mt-1">0.0 L</div>
+              <div id="cd-month-cost" class="text-[11px] text-amber-700 font-bold mt-1">0.00 ج.م</div>
+            </div>
+            <div class="bg-white border border-neutral-200 rounded-2xl p-4">
+              <span class="text-[11px] font-bold text-neutral-500">السيارات</span>
+              <div id="cd-vehicles-count" class="text-xl font-black text-neutral-900 mt-1">0</div>
+              <div id="cd-nfc-count" class="text-[11px] text-[#0047AB] font-bold mt-1">0 NFC</div>
+            </div>
+            <div class="bg-white border border-neutral-200 rounded-2xl p-4">
+              <span class="text-[11px] font-bold text-neutral-500">السائقون</span>
+              <div id="cd-drivers-count" class="text-xl font-black text-neutral-900 mt-1">0</div>
+              <div id="cd-tx-count" class="text-[11px] text-neutral-400 mt-1">0 عملية هذا الشهر</div>
+            </div>
+          </div>
+
+          <!-- Company Detail Tabs -->
+          <div class="border-b border-neutral-200 flex gap-2 overflow-x-auto bg-white px-4 pt-1.5 rounded-t-2xl border-x border-t">
+            <button onclick="switchCompanyDetailTab('vehicles')" id="cd-tab-vehicles" class="cd-tab-btn px-4 py-2 text-xs font-bold border-b-2 border-[#0047AB] text-[#0047AB] whitespace-nowrap">السيارات</button>
+            <button onclick="switchCompanyDetailTab('drivers')" id="cd-tab-drivers" class="cd-tab-btn px-4 py-2 text-xs font-bold border-b-2 border-transparent text-neutral-500 hover:text-neutral-900 whitespace-nowrap">السائقون</button>
+            <button onclick="switchCompanyDetailTab('transactions')" id="cd-tab-transactions" class="cd-tab-btn px-4 py-2 text-xs font-bold border-b-2 border-transparent text-neutral-500 hover:text-neutral-900 whitespace-nowrap">العمليات</button>
+            <button onclick="switchCompanyDetailTab('ledger')" id="cd-tab-ledger" class="cd-tab-btn px-4 py-2 text-xs font-bold border-b-2 border-transparent text-neutral-500 hover:text-neutral-900 whitespace-nowrap">كشف الحساب</button>
+          </div>
+
+          <!-- Detail Tab: Vehicles -->
+          <div id="cd-content-vehicles" class="cd-tab-content bg-white border border-neutral-200 rounded-2xl overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-right text-xs">
+                <thead class="bg-neutral-900 text-white font-bold">
+                  <tr>
+                    <th class="p-3">اللوحة</th>
+                    <th class="p-3">الطراز</th>
+                    <th class="p-3">الوقود</th>
+                    <th class="p-3">NFC</th>
+                    <th class="p-3">يومي</th>
+                    <th class="p-3">شهري</th>
+                    <th class="p-3">المستهلك</th>
+                  </tr>
+                </thead>
+                <tbody id="cd-vehicles-body" class="divide-y divide-neutral-200 text-neutral-700"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Detail Tab: Drivers -->
+          <div id="cd-content-drivers" class="cd-tab-content bg-white border border-neutral-200 rounded-2xl overflow-hidden hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-right text-xs">
+                <thead class="bg-neutral-900 text-white font-bold">
+                  <tr>
+                    <th class="p-3">الاسم</th>
+                    <th class="p-3">الهاتف</th>
+                    <th class="p-3">الحالة</th>
+                    <th class="p-3">الرحلات</th>
+                  </tr>
+                </thead>
+                <tbody id="cd-drivers-body" class="divide-y divide-neutral-200 text-neutral-700"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Detail Tab: Transactions -->
+          <div id="cd-content-transactions" class="cd-tab-content bg-white border border-neutral-200 rounded-2xl overflow-hidden hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-right text-xs">
+                <thead class="bg-neutral-900 text-white font-bold">
+                  <tr>
+                    <th class="p-3">الكود</th>
+                    <th class="p-3">التاريخ</th>
+                    <th class="p-3">المحطة</th>
+                    <th class="p-3">السيارة</th>
+                    <th class="p-3">السائق</th>
+                    <th class="p-3">اللترات</th>
+                    <th class="p-3">الإجمالي</th>
+                  </tr>
+                </thead>
+                <tbody id="cd-transactions-body" class="divide-y divide-neutral-200 text-neutral-700"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Detail Tab: Ledger -->
+          <div id="cd-content-ledger" class="cd-tab-content bg-white border border-neutral-200 rounded-2xl overflow-hidden hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-right text-xs">
+                <thead class="bg-neutral-900 text-white font-bold">
+                  <tr>
+                    <th class="p-3">التاريخ</th>
+                    <th class="p-3">النوع</th>
+                    <th class="p-3">المبلغ</th>
+                    <th class="p-3">الرصيد بعد</th>
+                    <th class="p-3">البيان</th>
+                  </tr>
+                </thead>
+                <tbody id="cd-ledger-body" class="divide-y divide-neutral-200 text-neutral-700"></tbody>
+              </table>
+            </div>
           </div>
         </div>
       </div>
@@ -404,8 +540,12 @@
     </div>
 
     <!-- VIEW 3: STATION ATTENDANT POS -->
-    <div id="view-attendant" class="view-section hidden flex justify-center py-4">
-      
+    <div id="view-attendant" class="view-section hidden flex flex-col items-center gap-3 py-4">
+      <a href="/worker/app" class="w-full max-w-md bg-[#0047AB] hover:bg-neutral-900 text-white font-extrabold py-3 px-4 rounded-2xl text-xs flex items-center justify-center gap-2 shadow-sm transition">
+        <i data-lucide="smartphone" class="w-4 h-4 text-amber-300"></i>
+        فتح تطبيق العامل الكامل (NFC / QR / يدوي)
+      </a>
+
       <div class="w-full max-w-md bg-white border-[6px] border-neutral-900 rounded-[2.5rem] p-5 shadow-xl relative flex flex-col gap-4 overflow-hidden">
         
         <div class="w-24 h-3 bg-neutral-900 rounded-full mx-auto"></div>
@@ -428,26 +568,57 @@
           <span id="pos-geofence-badge" class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-bold">داخل النطاق ✓</span>
         </div>
 
-        <!-- STEP 1: SCAN -->
+        <!-- STEP 1: SCAN (NFC / QR / MANUAL) -->
         <div id="pos-step-scan" class="space-y-3">
-          <div class="text-center py-6 bg-neutral-50 rounded-2xl border-2 border-dashed border-[#0047AB]/40 p-4">
-            <div class="w-14 h-14 rounded-full bg-blue-50 flex items-center justify-center mx-auto mb-2.5 text-[#0047AB] animate-pulse">
-              <i data-lucide="nfc" class="w-7 h-7"></i>
-            </div>
-            <h4 class="font-extrabold text-sm text-neutral-900">قرّب كارت NFC السيارة</h4>
+          <div class="grid grid-cols-3 gap-1.5 bg-neutral-100 p-1 rounded-xl text-xs font-bold">
+            <button type="button" onclick="switchPosMode('nfc')" id="pos-mode-nfc" class="py-1.5 rounded-lg bg-[#0047AB] text-white transition">NFC</button>
+            <button type="button" onclick="switchPosMode('qr')" id="pos-mode-qr" class="py-1.5 rounded-lg text-neutral-700 transition">QR</button>
+            <button type="button" onclick="switchPosMode('manual')" id="pos-mode-manual" class="py-1.5 rounded-lg text-neutral-700 transition">يدوي</button>
           </div>
 
-          <select id="pos-demo-nfc-select" class="w-full bg-white border border-neutral-300 rounded-xl px-3 py-2.5 text-xs text-neutral-900 font-bold">
-            <option value="NFC-424-DNA-001">ط س ر 4821 — سولار (شركة النور)</option>
-            <option value="NFC-424-DNA-002">ق د و 9154 — بنزين 92 (شركة النور)</option>
-            <option value="NFC-424-DNA-003">ج هـ م 7332 — سولار (شركة النور)</option>
-            <option value="NFC-424-DNA-004">ن ف ص 6612 — سولار (أوراسكوم)</option>
-            <option value="NFC-424-DNA-005">ب ل ر 3309 — بنزين 95 (أوراسكوم)</option>
-          </select>
+          <div id="pos-panel-nfc" class="space-y-2.5">
+            <div class="text-center py-4 bg-neutral-50 rounded-2xl border-2 border-dashed border-[#0047AB]/40 p-3">
+              <div class="w-12 h-12 rounded-full bg-blue-50 flex items-center justify-center mx-auto mb-2 text-[#0047AB]">
+                <i data-lucide="nfc" class="w-6 h-6"></i>
+              </div>
+              <h4 class="font-extrabold text-xs text-neutral-900">قرّب كارت NFC أو أدخل UID</h4>
+            </div>
+            <input type="text" id="pos-nfc-uid-input" value="NFC-424-DNA-001" placeholder="NFC-424-DNA-001"
+              class="w-full bg-white border border-neutral-300 rounded-xl px-3 py-2 text-xs font-mono font-bold text-neutral-900">
+            <select id="pos-demo-nfc-select" onchange="document.getElementById('pos-nfc-uid-input').value = this.value" class="w-full bg-white border border-neutral-300 rounded-xl px-3 py-2 text-xs text-neutral-900 font-bold">
+              <option value="NFC-424-DNA-001">ط س ر 4821 — سولار (شركة النور)</option>
+              <option value="NFC-424-DNA-002">ق د و 9154 — بنزين 92 (شركة النور)</option>
+              <option value="NFC-424-DNA-003">ج هـ م 7332 — سولار (شركة النور)</option>
+              <option value="NFC-424-DNA-004">ن ف ص 6612 — سولار (أوراسكوم)</option>
+              <option value="NFC-424-DNA-005">ب ل ر 3309 — بنزين 95 (أوراسكوم)</option>
+            </select>
+          </div>
+
+          <div id="pos-panel-qr" class="space-y-2.5 hidden">
+            <div class="text-center py-4 bg-neutral-50 rounded-2xl border-2 border-dashed border-[#0047AB]/40 p-3">
+              <div class="w-12 h-12 rounded-full bg-blue-50 flex items-center justify-center mx-auto mb-2 text-[#0047AB]">
+                <i data-lucide="qr-code" class="w-6 h-6"></i>
+              </div>
+              <h4 class="font-extrabold text-xs text-neutral-900">أدخل أو امسح رمز QR للسيارة</h4>
+            </div>
+            <input type="text" id="pos-qr-payload-input" placeholder="PETROFLEET:VEH:1:... أو رقم اللوحة"
+              class="w-full bg-white border border-neutral-300 rounded-xl px-3 py-2.5 text-xs font-mono font-bold text-neutral-900">
+          </div>
+
+          <div id="pos-panel-manual" class="space-y-2.5 hidden">
+            <div class="text-center py-4 bg-neutral-50 rounded-2xl border-2 border-dashed border-[#0047AB]/40 p-3">
+              <div class="w-12 h-12 rounded-full bg-blue-50 flex items-center justify-center mx-auto mb-2 text-[#0047AB]">
+                <i data-lucide="keyboard" class="w-6 h-6"></i>
+              </div>
+              <h4 class="font-extrabold text-xs text-neutral-900">أدخل رقم لوحة السيارة يدوياً</h4>
+            </div>
+            <input type="text" id="pos-manual-plate-input" placeholder="مثال: ط س ر 4821"
+              class="w-full bg-white border border-neutral-300 rounded-xl px-3 py-2.5 text-xs font-bold text-neutral-900">
+          </div>
 
           <button onclick="executePosNfcScan()" id="btn-scan-nfc" class="w-full bg-[#0047AB] hover:bg-neutral-900 text-white font-extrabold py-3 rounded-xl text-sm flex items-center justify-center gap-2 transition">
             <i data-lucide="scan" class="w-4 h-4"></i>
-            مسح الشريحة
+            التحقق من السيارة
           </button>
         </div>
 

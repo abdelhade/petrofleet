@@ -53,6 +53,7 @@ Route::middleware('auth')->group(function () {
         'role:attendant,worker,station_admin,super_admin',
         'permission:worker.operate',
     ])->prefix('worker')->group(function () {
+        Route::view('/app', 'worker.app')->name('worker.app');
         Route::view('/shift', 'crud.resource', ['title' => 'الشيفت وPOS', 'resource' => 'worker-shift']);
         Route::view('/history', 'crud.resource', ['title' => 'سجل العامل', 'resource' => 'worker-history']);
     });

@@ -54,4 +54,14 @@ class Vehicle extends Model
     {
         return $this->hasOne(VehiclePolicy::class, 'vehicle_id');
     }
+
+    /**
+     * Generate a signed QR payload for identifying this vehicle at POS stations.
+     */
+    public function qrPayload(): string
+    {
+        $sig = substr(hash_hmac('sha256', "PETROFLEET:VEH:{$this->id}", (string) config('app.key')), 0, 12);
+
+        return "PETROFLEET:VEH:{$this->id}:{$sig}";
+    }
 }

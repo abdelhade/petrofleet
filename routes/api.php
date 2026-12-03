@@ -50,6 +50,7 @@ Route::prefix('v1')->group(function () {
         Route::middleware(['role:super_admin', 'permission:admin.manage'])->prefix('super-admin')->group(function () {
             Route::get('/dashboard', [SuperAdminController::class, 'dashboard']);
             Route::get('/companies', [SuperAdminController::class, 'companies']);
+            Route::get('/companies/{id}', [SuperAdminController::class, 'showCompany']);
             Route::post('/companies', [SuperAdminController::class, 'storeCompany']);
             Route::patch('/companies/{id}', [SuperAdminController::class, 'updateCompany']);
             Route::post('/companies/{id}/deposit', [SuperAdminController::class, 'deposit']);
@@ -115,10 +116,12 @@ Route::prefix('v1')->group(function () {
 
         // 3. Station Attendant & Fueling Engine Module
         Route::middleware([
-            'role:attendant,worker,super_admin',
+            'role:attendant,worker,station_admin,super_admin',
             'permission:worker.operate',
         ])->prefix('fueling')->group(function () {
             Route::post('/verify-tag', [FuelingController::class, 'verifyTag']);
+            Route::post('/verify-vehicle', [FuelingController::class, 'verifyVehicle']);
+            Route::get('/vehicles/search', [FuelingController::class, 'searchVehicles']);
             Route::post('/confirm', [FuelingController::class, 'confirm']);
         });
 

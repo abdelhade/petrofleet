@@ -174,7 +174,11 @@
           localStorage.setItem('petrofleet_token', data.token);
           localStorage.setItem('petrofleet_user', JSON.stringify(data.user));
           localStorage.removeItem('petrofleet_persona');
-          window.location.href = '/dashboard';
+          if (['attendant', 'worker'].includes(data.user?.role)) {
+            window.location.href = '/worker/app';
+          } else {
+            window.location.href = '/dashboard';
+          }
         } else {
           if (data.code === 'MFA_REQUIRED') {
             const mfaContainer = document.getElementById('mfa-code-container');

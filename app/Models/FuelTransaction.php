@@ -27,6 +27,7 @@ class FuelTransaction extends Model
         'is_flagged',
         'flag_reason',
         'device_id',
+        'verification_method',
         'status',
         'created_at',
         'completed_at',
