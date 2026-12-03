@@ -22,3 +22,8 @@
 Homestead.json
 Homestead.yaml
 Thumbs.db
+/android/.gradle
+/android/local.properties
+/android/keystore.properties
+/android/app/*.jks
+/android/**/build/

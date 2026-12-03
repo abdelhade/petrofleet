@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">تطبيق عامل بترومين</string>
+    <string name="brand_title">PETROFLEET</string>
+    <string name="station_subtitle">محطة بترومين أجا • URCA</string>
+    <string name="default_server_url">http://10.0.2.2:8000</string>
+</resources>

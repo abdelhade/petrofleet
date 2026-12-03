@@ -1,0 +1,2 @@
+-keep class com.urca.petrofleet.worker.** { *; }
+-dontwarn com.google.zxing.**

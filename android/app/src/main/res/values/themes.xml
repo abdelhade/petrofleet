@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.PetroFleetWorker" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="colorPrimary">@color/pf_cobalt</item>
+        <item name="colorPrimaryDark">@color/pf_charcoal</item>
+        <item name="colorAccent">@color/pf_cobalt</item>
+        <item name="android:windowBackground">@color/pf_canvas</item>
+        <item name="android:statusBarColor">@color/pf_charcoal</item>
+        <item name="android:textColorPrimary">@color/pf_charcoal</item>
+    </style>
+</resources>
