@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Company;
 use App\Models\Driver;
 use App\Models\FuelTransaction;
+use App\Models\LedgerEntry;
 use App\Models\NfcTag;
 use App\Models\PosDevice;
 use App\Models\PosRejection;
