@@ -1,0 +1,448 @@
+package com.urca.petrofleet.worker
+
+import android.content.Intent
+import android.graphics.Typeface
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.content.ContextCompat
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
+
+class CompanyAdminActivity : AppCompatActivity() {
+
+    private enum class Section(val title: String, val hint: String, val path: String, val permission: String) {
+        HOME("نظرة عامة", "ملخص أسطول الشركة واستهلاك الوقود", "/company/dashboard", "company.manage"),
+        VEHICLES("المركبات", "مركبات الشركة واستهلاكها الشهري", "/company/vehicles", "vehicle.manage"),
+        DRIVERS("السائقون", "السائقون وحالة حساباتهم", "/company/drivers", "driver.manage"),
+        TRANSACTIONS("العمليات", "أحدث عمليات التموين المسجلة", "/company/transactions?limit=30", "transaction.view"),
+        REPORTS("التقارير", "ملخص الاستهلاك حسب المركبة", "/company/reports", "report.view")
+    }
+
+    private lateinit var session: SessionStore
+    private lateinit var api: ApiClient
+    private lateinit var tvCompanyName: TextView
+    private lateinit var tvAdminName: TextView
+    private lateinit var tvSectionTitle: TextView
+    private lateinit var tvSectionHint: TextView
+    private lateinit var tvAlert: TextView
+    private lateinit var content: LinearLayout
+    private var selectedSection = Section.HOME
+    private var permissions = emptySet<String>()
+    private var requestVersion = 0
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
+        super.onCreate(savedInstanceState)
+
+        session = SessionStore(this)
+        if (session.token.isNullOrBlank()) {
+            redirectToLogin()
+            return
+        }
+
+        setContentView(R.layout.activity_company_admin)
+        api = ApiClient(session)
+        tvCompanyName = findViewById(R.id.tvAdminCompanyName)
+        tvAdminName = findViewById(R.id.tvAdminName)
+        tvSectionTitle = findViewById(R.id.tvAdminSectionTitle)
+        tvSectionHint = findViewById(R.id.tvAdminSectionHint)
+        tvAlert = findViewById(R.id.tvAdminAlert)
+        content = findViewById(R.id.layoutAdminContent)
+
+        val user = session.userJson
+        tvCompanyName.text = user?.optString("company_name").orEmpty().ifBlank { "إدارة الشركة" }
+        tvAdminName.text = user?.optString("full_name").orEmpty().ifBlank {
+            user?.optString("username").orEmpty().ifBlank { "مسؤول الشركة" }
+        }
+
+        findViewById<Button>(R.id.btnAdminHome).setOnClickListener { showSection(Section.HOME) }
+        findViewById<Button>(R.id.btnAdminVehicles).setOnClickListener { showSection(Section.VEHICLES) }
+        findViewById<Button>(R.id.btnAdminDrivers).setOnClickListener { showSection(Section.DRIVERS) }
+        findViewById<Button>(R.id.btnAdminTransactions).setOnClickListener { showSection(Section.TRANSACTIONS) }
+        findViewById<Button>(R.id.btnAdminReports).setOnClickListener { showSection(Section.REPORTS) }
+        findViewById<Button>(R.id.btnAdminRefresh).setOnClickListener { loadSection() }
+        findViewById<Button>(R.id.btnAdminLogout).setOnClickListener { logout() }
+
+        loadPermissions()
+    }
+
+    private fun loadPermissions() {
+        content.removeAllViews()
+        addMessage("جاري التحقق من صلاحيات الحساب...")
+        api.get("/auth/me") { result ->
+            if (!result.isSuccess) {
+                if (result.httpCode == 401) {
+                    session.clearAuth()
+                    redirectToLogin()
+                } else {
+                    showError(result.message)
+                }
+                return@get
+            }
+
+            val user = result.body.optJSONObject("user")
+            if (user == null || !hasRole(user, "company_admin")) {
+                showError("هذا الحساب غير مصرح له بواجهة مسؤول الشركة")
+                content.removeAllViews()
+                addMessage("سجّل الدخول بحساب Company Admin للمتابعة.")
+                return@get
+            }
+
+            session.userJson = user
+            tvCompanyName.text = user.optString("company_name").ifBlank { "إدارة الشركة" }
+            tvAdminName.text = user.optString("full_name").ifBlank {
+                user.optString("username").ifBlank { "مسؤول الشركة" }
+            }
+            permissions = permissionNames(user)
+            if ("company.manage" !in permissions) {
+                showError("هذا الحساب لا يملك صلاحية إدارة الشركة")
+                content.removeAllViews()
+                addMessage("راجع مسؤول النظام لمنح صلاحية إدارة الشركة.")
+                updateNavigation()
+                return@get
+            }
+
+            val availableSections = Section.values().filter { it.permission in permissions }
+            if (availableSections.isEmpty()) {
+                showError("لا توجد صلاحيات مفعّلة لهذا الحساب")
+                content.removeAllViews()
+                addMessage("راجع مسؤول النظام لمنح الصلاحيات المطلوبة.")
+                updateNavigation()
+                return@get
+            }
+
+            updateNavigation()
+            showSection(availableSections.first())
+        }
+    }
+
+    private fun showSection(section: Section) {
+        if (section.permission !in permissions) {
+            showError("ليست لديك صلاحية لعرض هذا القسم")
+            return
+        }
+        selectedSection = section
+        tvSectionTitle.text = section.title
+        tvSectionHint.text = section.hint
+        tvAlert.visibility = View.GONE
+        updateNavigation()
+        loadSection()
+    }
+
+    private fun updateNavigation() {
+        val buttons = mapOf(
+            Section.HOME to R.id.btnAdminHome,
+            Section.VEHICLES to R.id.btnAdminVehicles,
+            Section.DRIVERS to R.id.btnAdminDrivers,
+            Section.TRANSACTIONS to R.id.btnAdminTransactions,
+            Section.REPORTS to R.id.btnAdminReports
+        )
+        buttons.forEach { (section, buttonId) ->
+            val button = findViewById<Button>(buttonId)
+            val selected = section == selectedSection
+            button.visibility = if (section.permission in permissions) View.VISIBLE else View.GONE
+            button.setBackgroundResource(if (selected) R.color.pf_cobalt_soft else R.color.pf_white)
+            button.setTextColor(
+                ContextCompat.getColor(
+                    this,
+                    if (selected) R.color.pf_cobalt else R.color.pf_text_secondary
+                )
+            )
+        }
+    }
+
+    private fun loadSection() {
+        val section = selectedSection
+        if (section.permission !in permissions) {
+            showError("ليست لديك صلاحية لعرض هذا القسم")
+            return
+        }
+        val version = ++requestVersion
+        content.removeAllViews()
+        addMessage("جاري تحميل البيانات...")
+        api.get(section.path) { result ->
+            if (version != requestVersion || section != selectedSection) return@get
+            content.removeAllViews()
+            if (!result.isSuccess) {
+                showError(result.message)
+                addMessage("تعذر تحميل البيانات. حاول التحديث مرة أخرى.")
+                return@get
+            }
+
+            tvAlert.visibility = View.GONE
+            val data = result.body.optJSONObject("data") ?: JSONObject()
+            when (section) {
+                Section.HOME -> renderDashboard(data)
+                Section.VEHICLES -> renderVehicles(result.body.optJSONArray("data") ?: JSONArray())
+                Section.DRIVERS -> renderDrivers(result.body.optJSONArray("data") ?: JSONArray())
+                Section.TRANSACTIONS -> renderTransactions(result.body.optJSONArray("data") ?: JSONArray())
+                Section.REPORTS -> renderReports(data)
+            }
+        }
+    }
+
+    private fun renderDashboard(data: JSONObject) {
+        val company = data.optJSONObject("company") ?: JSONObject()
+        val fleet = data.optJSONObject("fleet") ?: JSONObject()
+        val usage = data.optJSONObject("monthUsage") ?: JSONObject()
+
+        addCard {
+            addCardTitle(company.optString("name").ifBlank { tvCompanyName.text.toString() })
+            addCardLine("نوع الفوترة: ${billingLabel(company.optString("billing_type"))}")
+            addCardLine("الرصيد الحالي: ${formatCurrency(company.optDouble("balance", 0.0))}")
+        }
+        addStatsRow(
+            "المركبات",
+            fleet.optInt("total_vehicles").toString(),
+            "السائقون",
+            fleet.optInt("total_drivers").toString()
+        )
+        addStatsRow(
+            "استهلاك الشهر",
+            String.format(Locale.US, "%.1f لتر", usage.optDouble("total_liters_month")),
+            "تكلفة الشهر",
+            formatCurrency(usage.optDouble("total_cost_month"))
+        )
+        addStatsRow(
+            "عمليات الشهر",
+            usage.optInt("total_transactions_month").toString(),
+            "بطاقات NFC النشطة",
+            fleet.optInt("active_nfc_tags").toString()
+        )
+        addCard {
+            addCardTitle("الوصول السريع")
+            addCardLine("استخدم شريط التنقل لعرض المركبات والسائقين وسجل العمليات والتقارير.")
+        }
+    }
+
+    private fun renderVehicles(vehicles: JSONArray) {
+        if (vehicles.length() == 0) {
+            addMessage("لا توجد مركبات مسجلة للشركة.")
+            return
+        }
+
+        for (index in 0 until vehicles.length()) {
+            val vehicle = vehicles.optJSONObject(index) ?: continue
+            addCard {
+                addCardTitle(vehicle.optString("plate_number").ifBlank { "مركبة" })
+                addCardLine("الموديل: ${vehicle.optString("model").ifBlank { "غير محدد" }}")
+                addCardLine("الوقود: ${vehicle.optString("fuel_name").ifBlank { "غير محدد" }}")
+                addCardLine("بطاقة NFC: ${vehicle.optString("tag_uid").ifBlank { "غير مرتبطة" }}")
+                addCardLine("استهلاك الشهر: ${formatLiters(vehicle.optDouble("consumed_month_liters"))}")
+                addCardLine("الحالة: ${statusLabel(vehicle.optString("status"))}")
+            }
+        }
+    }
+
+    private fun renderDrivers(drivers: JSONArray) {
+        if (drivers.length() == 0) {
+            addMessage("لا يوجد سائقون مسجلون للشركة.")
+            return
+        }
+
+        for (index in 0 until drivers.length()) {
+            val driver = drivers.optJSONObject(index) ?: continue
+            val locked = driver.optBoolean("is_locked")
+            addCard {
+                addCardTitle(driver.optString("name").ifBlank { "سائق" })
+                addCardLine("الهاتف: ${driver.optString("phone").ifBlank { "غير مسجل" }}")
+                addCardLine("عدد الرحلات: ${driver.optInt("total_trips")}")
+                addCardLine("الحالة: ${if (locked) "مقفل مؤقتًا" else statusLabel(driver.optString("status"))}")
+                if (locked) addCardLine("انتهاء القفل: ${formatDate(driver.optString("locked_until"))}")
+            }
+        }
+    }
+
+    private fun renderTransactions(transactions: JSONArray) {
+        if (transactions.length() == 0) {
+            addMessage("لا توجد عمليات تموين مسجلة.")
+            return
+        }
+
+        for (index in 0 until transactions.length()) {
+            val transaction = transactions.optJSONObject(index) ?: continue
+            addCard {
+                addCardTitle(transaction.optString("transaction_code").ifBlank { "عملية تموين" })
+                addCardLine("التاريخ: ${formatDate(transaction.optString("created_at"))}")
+                addCardLine("المركبة: ${transaction.optString("plate_number").ifBlank { "غير متاح" }}")
+                addCardLine("السائق: ${transaction.optString("driver_name").ifBlank { "غير متاح" }}")
+                addCardLine("المحطة: ${transaction.optString("station_name").ifBlank { "غير متاح" }}")
+                addCardLine("الوقود: ${transaction.optString("fuel_type_name").ifBlank { "غير متاح" }}")
+                addCardLine(
+                    "الكمية: ${formatLiters(transaction.optDouble("liters"))} • " +
+                        "الإجمالي: ${formatCurrency(transaction.optDouble("total_amount"))}"
+                )
+            }
+        }
+    }
+
+    private fun renderReports(data: JSONObject) {
+        val summary = data.optJSONObject("summary") ?: JSONObject()
+        addStatsRow(
+            "إجمالي العمليات",
+            summary.optInt("transactions").toString(),
+            "إجمالي الاستهلاك",
+            formatLiters(summary.optDouble("liters"))
+        )
+        addStatsRow("إجمالي التكلفة", formatCurrency(summary.optDouble("sales")), "", "")
+
+        val byVehicle = data.optJSONArray("by_vehicle") ?: JSONArray()
+        if (byVehicle.length() == 0) {
+            addMessage("لا توجد بيانات استهلاك حسب المركبة.")
+            return
+        }
+
+        addSectionLabel("الاستهلاك حسب المركبة")
+        for (index in 0 until byVehicle.length()) {
+            val entry = byVehicle.optJSONObject(index) ?: continue
+            val vehicle = entry.optJSONObject("vehicle") ?: JSONObject()
+            addCard {
+                addCardTitle(vehicle.optString("plate_number").ifBlank { "مركبة" })
+                addCardLine("العمليات: ${entry.optInt("tx_count")}")
+                addCardLine("الكمية: ${formatLiters(entry.optDouble("liters"))}")
+                addCardLine("التكلفة: ${formatCurrency(entry.optDouble("sales"))}")
+            }
+        }
+    }
+
+    private fun addStatsRow(firstLabel: String, firstValue: String, secondLabel: String, secondValue: String) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        if (firstLabel.isNotBlank()) {
+            row.addView(
+                statCard(firstLabel, firstValue),
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(6)
+                }
+            )
+        }
+        if (secondLabel.isNotBlank()) {
+            row.addView(
+                statCard(secondLabel, secondValue),
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = dp(6)
+                }
+            )
+        }
+        content.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+    }
+
+    private fun statCard(label: String, value: String): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = ContextCompat.getDrawable(this@CompanyAdminActivity, R.drawable.bg_card)
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            addView(makeText(label, 11, R.color.pf_text_secondary, false))
+            addView(makeText(value, 18, R.color.pf_cobalt, true).apply {
+                setPadding(0, dp(7), 0, 0)
+            })
+        }
+
+    private fun addCard(contentBuilder: LinearLayout.() -> Unit) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = ContextCompat.getDrawable(this@CompanyAdminActivity, R.drawable.bg_card)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            contentBuilder()
+        }
+        content.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+    }
+
+    private fun LinearLayout.addCardTitle(text: String) {
+        addView(makeText(text, 15, R.color.pf_charcoal, true))
+    }
+
+    private fun LinearLayout.addCardLine(text: String) {
+        addView(makeText(text, 12, R.color.pf_text_secondary, false).apply {
+            setPadding(0, dp(7), 0, 0)
+        })
+    }
+
+    private fun addSectionLabel(text: String) {
+        content.addView(
+            makeText(text, 14, R.color.pf_charcoal, true).apply {
+                setPadding(0, 0, 0, dp(10))
+            }
+        )
+    }
+
+    private fun addMessage(text: String) {
+        content.addView(
+            makeText(text, 13, R.color.pf_text_secondary, false).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(12), dp(24), dp(12), dp(24))
+            },
+            LinearLayout.LayoutParams(-1, -2)
+        )
+    }
+
+    private fun makeText(text: String, size: Int, color: Int, bold: Boolean): TextView =
+        TextView(this).apply {
+            this.text = text
+            textSize = size.toFloat()
+            setTextColor(ContextCompat.getColor(this@CompanyAdminActivity, color))
+            gravity = Gravity.END
+            if (bold) setTypeface(typeface, Typeface.BOLD)
+        }
+
+    private fun showError(message: String) {
+        tvAlert.text = message
+        tvAlert.visibility = View.VISIBLE
+    }
+
+    private fun hasRole(user: JSONObject, role: String): Boolean {
+        if (user.optString("role") == role) return true
+        val roles = user.optJSONArray("roles") ?: return false
+        return (0 until roles.length()).any { roles.optString(it) == role }
+    }
+
+    private fun permissionNames(user: JSONObject): Set<String> {
+        val values = user.optJSONArray("permissions") ?: return emptySet()
+        return (0 until values.length()).map { values.optString(it) }.toSet()
+    }
+
+    private fun formatCurrency(value: Double): String =
+        String.format(Locale.US, "%.2f ج.م", value)
+
+    private fun formatLiters(value: Double): String =
+        String.format(Locale.US, "%.1f لتر", value)
+
+    private fun formatDate(value: String): String =
+        value.replace('T', ' ').take(16).ifBlank { "غير متاح" }
+
+    private fun statusLabel(status: String): String = when (status.lowercase(Locale.ROOT)) {
+        "active" -> "نشط"
+        "suspended" -> "موقوف"
+        "inactive" -> "غير نشط"
+        else -> status.ifBlank { "غير محدد" }
+    }
+
+    private fun billingLabel(type: String): String = when (type.lowercase(Locale.ROOT)) {
+        "prepaid" -> "مسبق الدفع"
+        "credit" -> "آجل"
+        else -> type.ifBlank { "غير محدد" }
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun logout() {
+        api.post("/auth/logout", JSONObject()) {
+            session.clearAuth()
+            redirectToLogin()
+        }
+    }
+
+    private fun redirectToLogin() {
+        startActivity(Intent(this, LoginActivity::class.java))
+        finish()
+    }
+}

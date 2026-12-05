@@ -52,6 +52,10 @@ class LoginActivity : AppCompatActivity() {
             etUsername.setText("worker")
             etPassword.setText("worker123")
         }
+        findViewById<Button>(R.id.btnDemoCompanyFill).setOnClickListener {
+            etUsername.setText("alnoor_admin")
+            etPassword.setText("password123")
+        }
     }
 
     private fun submitLogin() {

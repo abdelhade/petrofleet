@@ -107,6 +107,7 @@ class AuthController extends Controller
                 'id' => $user->id,
                 'role' => $roles[0],
                 'roles' => $roles,
+                'permissions' => $user->getAllPermissions()->pluck('name')->all(),
                 'username' => $user->username,
                 'full_name' => $user->full_name,
                 'company_id' => $user->company_id,
@@ -226,7 +227,10 @@ class AuthController extends Controller
 
         return response()->json([
             'success' => true,
-            'user' => array_merge($user->toArray(), ['roles' => $roles]),
+            'user' => array_merge($user->toArray(), [
+                'roles' => $roles,
+                'permissions' => $user->getAllPermissions()->pluck('name')->all(),
+            ]),
         ]);
     }
 }

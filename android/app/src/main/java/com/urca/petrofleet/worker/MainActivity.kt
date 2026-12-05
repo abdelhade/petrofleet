@@ -1,8 +1,14 @@
 package com.urca.petrofleet.worker
 
 import android.Manifest
+import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.pdf.PdfDocument
 import android.location.LocationManager
 import android.nfc.NdefMessage
 import android.nfc.NfcAdapter
@@ -13,6 +19,10 @@ import android.os.Handler
 import android.os.Looper
 import android.text.Editable
 import android.text.InputType
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextDirectionHeuristics
+import android.text.TextPaint
 import android.text.TextWatcher
 import android.view.View
 import android.widget.AdapterView
@@ -27,10 +37,14 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import java.nio.charset.Charset
 import java.util.Locale
 import java.util.UUID
@@ -137,6 +151,12 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
             return
         }
 
+        if (isCompanyAdmin(session.userJson)) {
+            startActivity(Intent(this, CompanyAdminActivity::class.java))
+            finish()
+            return
+        }
+
         setContentView(R.layout.activity_main)
         api = ApiClient(session)
         nfcAdapter = NfcAdapter.getDefaultAdapter(this)
@@ -145,6 +165,19 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
         setupListeners()
         updateNfcStatusBanner()
         loadInitialData()
+    }
+
+    private fun isCompanyAdmin(user: JSONObject?): Boolean {
+        if (user == null) return false
+        if (user.optString("role") == "company_admin") return true
+
+        val roles = user.optJSONArray("roles") ?: return false
+        return (0 until roles.length()).any { roles.optString(it) == "company_admin" }
+    }
+
+    private fun hasPermission(user: JSONObject, permission: String): Boolean {
+        val permissions = user.optJSONArray("permissions") ?: return false
+        return (0 until permissions.length()).any { permissions.optString(it) == permission }
     }
 
     override fun onResume() {
@@ -306,6 +339,19 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
             }
 
             val user = res.body.optJSONObject("user")
+            if (user == null || !hasPermission(user, "worker.operate")) {
+                AlertDialog.Builder(this)
+                    .setTitle("غير مصرح")
+                    .setMessage("هذا الحساب لا يملك صلاحية تشغيل واجهة العامل.")
+                    .setPositiveButton("عودة لتسجيل الدخول") { _, _ ->
+                        session.clearAuth()
+                        redirectToLogin()
+                    }
+                    .setCancelable(false)
+                    .show()
+                return@get
+            }
+
             currentUser = user
             session.userJson = user
             tvWorkerName.text = user?.optString("full_name", "عامل المحطة")
@@ -784,16 +830,210 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
             .setTitle("تمت العملية بنجاح ✓")
             .setMessage(text)
             .setPositiveButton("عملية جديدة") { _, _ -> if (resetAfter) resetIdentifyStep() }
-            .setNeutralButton("مشاركة الإيصال") { _, _ ->
+            .setNeutralButton("مشاركة الفاتورة PDF") { _, _ ->
                 if (resetAfter) resetIdentifyStep()
-                val share = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, text)
-                }
-                startActivity(Intent.createChooser(share, "مشاركة الإيصال"))
+                shareInvoice(tx)
             }
             .setCancelable(false)
             .show()
+    }
+
+    private fun shareInvoice(tx: JSONObject) {
+        val invoiceFile = try {
+            createInvoicePdf(tx)
+        } catch (error: IOException) {
+            showAlert("تعذر إنشاء ملف الفاتورة: ${error.localizedMessage ?: "خطأ في التخزين"}")
+            return
+        }
+
+        val invoiceUri = try {
+            FileProvider.getUriForFile(
+                this,
+                "${BuildConfig.APPLICATION_ID}.fileprovider",
+                invoiceFile
+            )
+        } catch (error: IllegalArgumentException) {
+            showAlert("تعذر تجهيز الفاتورة للمشاركة")
+            return
+        }
+
+        val share = Intent(Intent.ACTION_SEND).apply {
+            type = "application/pdf"
+            putExtra(Intent.EXTRA_STREAM, invoiceUri)
+            putExtra(Intent.EXTRA_SUBJECT, "فاتورة تموين ${tx.optString("transaction_code")}")
+            clipData = ClipData.newUri(contentResolver, "فاتورة PetroFleet", invoiceUri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(share, "مشاركة الفاتورة"))
+    }
+
+    @Throws(IOException::class)
+    private fun createInvoicePdf(tx: JSONObject): File {
+        val invoiceDirectory = File(cacheDir, "invoices")
+        if (!invoiceDirectory.isDirectory && !invoiceDirectory.mkdirs()) {
+            throw IOException("تعذر إنشاء مجلد الفواتير")
+        }
+
+        val invoiceCode = tx.optString("transaction_code").ifBlank { "transaction" }
+        val safeInvoiceCode = invoiceCode.replace(Regex("[^A-Za-z0-9_-]"), "_")
+        val invoiceFile = File(invoiceDirectory, "invoice-$safeInvoiceCode.pdf")
+        val document = PdfDocument()
+        try {
+            val pageWidth = 595
+            val pageHeight = 842
+            val margin = 44
+            val page = document.startPage(
+                PdfDocument.PageInfo.Builder(pageWidth, pageHeight, 1).create()
+            )
+            val canvas = page.canvas
+            canvas.drawColor(Color.WHITE)
+
+            val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(0, 71, 171)
+                textSize = 25f
+                typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                textAlign = Paint.Align.CENTER
+            }
+            canvas.drawText("PETROFLEET", pageWidth / 2f, 62f, brandPaint)
+
+            var y = drawInvoiceText(
+                canvas,
+                "فاتورة تموين",
+                margin,
+                80,
+                pageWidth - margin * 2,
+                22f,
+                Color.rgb(17, 24, 39),
+                bold = true,
+                alignment = Layout.Alignment.ALIGN_CENTER
+            )
+            y += 14
+            drawInvoiceRule(canvas, margin, y, pageWidth - margin, Color.rgb(0, 71, 171), 2f)
+            y += 22
+
+            val details = listOf(
+                "رقم الفاتورة: ${tx.optString("transaction_code", "-")}",
+                "التاريخ: ${formatInvoiceDate(tx.optString("created_at"))}",
+                "الحالة: مدفوعة",
+                "المحطة: ${tx.optString("station_name", "-")}",
+                "الشركة: ${tx.optString("company_name", "-")}",
+                "السيارة: ${tx.optString("plate_number", "-")} — ${tx.optString("vehicle_model", "")}",
+                "السائق: ${tx.optString("driver_name", "-")}",
+                "طريقة التحقق: ${methodLabel(tx.optString("verification_method", "nfc"))}"
+            )
+            details.forEach { detail ->
+                y += drawInvoiceText(
+                    canvas,
+                    detail,
+                    margin,
+                    y,
+                    pageWidth - margin * 2,
+                    14f,
+                    Color.rgb(17, 24, 39)
+                ) + 8
+            }
+
+            y += 8
+            drawInvoiceRule(canvas, margin, y, pageWidth - margin, Color.rgb(229, 231, 235), 1f)
+            y += 18
+
+            val liters = tx.optDouble("liters", 0.0)
+            val unitPrice = tx.optDouble("unit_price", 0.0)
+            val total = tx.optDouble("total_amount", 0.0)
+            val fuelName = tx.optString("fuel_name", "-")
+            val lineItems = listOf(
+                "الصنف: $fuelName",
+                String.format(Locale.US, "الكمية: %.1f لتر", liters),
+                String.format(Locale.US, "سعر اللتر: %.2f ج.م", unitPrice)
+            )
+            lineItems.forEach { detail ->
+                y += drawInvoiceText(
+                    canvas,
+                    detail,
+                    margin,
+                    y,
+                    pageWidth - margin * 2,
+                    15f,
+                    Color.rgb(17, 24, 39)
+                ) + 8
+            }
+
+            y += 12
+            drawInvoiceRule(canvas, margin, y, pageWidth - margin, Color.rgb(0, 71, 171), 1.5f)
+            y += 20
+            drawInvoiceText(
+                canvas,
+                String.format(Locale.US, "الإجمالي: %.2f ج.م", total),
+                margin,
+                y,
+                pageWidth - margin * 2,
+                20f,
+                Color.rgb(0, 71, 171),
+                bold = true
+            )
+
+            val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(107, 114, 128)
+                textSize = 10f
+                textAlign = Paint.Align.CENTER
+            }
+            canvas.drawText(
+                "فاتورة إلكترونية صادرة من PETROFLEET",
+                pageWidth / 2f,
+                (pageHeight - 36).toFloat(),
+                footerPaint
+            )
+
+            document.finishPage(page)
+            FileOutputStream(invoiceFile).use { output -> document.writeTo(output) }
+        } finally {
+            document.close()
+        }
+
+        return invoiceFile
+    }
+
+    private fun formatInvoiceDate(value: String): String =
+        value.replace('T', ' ').take(16).ifBlank { "غير متاح" }
+
+    private fun drawInvoiceText(
+        canvas: Canvas,
+        text: String,
+        left: Int,
+        top: Int,
+        width: Int,
+        textSize: Float,
+        color: Int,
+        bold: Boolean = false,
+        alignment: Layout.Alignment = Layout.Alignment.ALIGN_OPPOSITE
+    ): Int {
+        val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+            this.textSize = textSize
+            typeface = Typeface.create(
+                "sans-serif",
+                if (bold) Typeface.BOLD else Typeface.NORMAL
+            )
+        }
+        val layout = StaticLayout.Builder.obtain(text, 0, text.length, textPaint, width)
+            .setAlignment(alignment)
+            .setTextDirection(TextDirectionHeuristics.RTL)
+            .setIncludePad(false)
+            .build()
+
+        canvas.save()
+        canvas.translate(left.toFloat(), top.toFloat())
+        layout.draw(canvas)
+        canvas.restore()
+        return layout.height
+    }
+
+    private fun drawInvoiceRule(canvas: Canvas, startX: Int, y: Int, endX: Int, color: Int, strokeWidth: Float) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+            this.strokeWidth = strokeWidth
+        }
+        canvas.drawLine(startX.toFloat(), y.toFloat(), endX.toFloat(), y.toFloat(), paint)
     }
 
     // ----------------------------------------------------
