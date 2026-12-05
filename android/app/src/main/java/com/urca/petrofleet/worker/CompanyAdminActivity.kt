@@ -3,11 +3,18 @@ package com.urca.petrofleet.worker
 import android.content.Intent
 import android.graphics.Typeface
 import android.os.Bundle
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Spinner
 import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
@@ -68,6 +75,7 @@ class CompanyAdminActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnAdminTransactions).setOnClickListener { showSection(Section.TRANSACTIONS) }
         findViewById<Button>(R.id.btnAdminReports).setOnClickListener { showSection(Section.REPORTS) }
         findViewById<Button>(R.id.btnAdminRefresh).setOnClickListener { loadSection() }
+        findViewById<Button>(R.id.btnAdminAdd).setOnClickListener { addCurrentItem() }
         findViewById<Button>(R.id.btnAdminLogout).setOnClickListener { logout() }
 
         loadPermissions()
@@ -156,6 +164,205 @@ class CompanyAdminActivity : AppCompatActivity() {
                 )
             )
         }
+        findViewById<Button>(R.id.btnAdminAdd).visibility = when (selectedSection) {
+            Section.VEHICLES -> if ("vehicle.manage" in permissions) View.VISIBLE else View.GONE
+            Section.DRIVERS -> if ("driver.manage" in permissions) View.VISIBLE else View.GONE
+            else -> View.GONE
+        }
+    }
+
+    private fun addCurrentItem() {
+        when (selectedSection) {
+            Section.VEHICLES -> if ("vehicle.manage" in permissions) loadFuelTypesForVehicleForm()
+            Section.DRIVERS -> if ("driver.manage" in permissions) showDriverForm()
+            else -> showError("الإضافة غير متاحة في هذا القسم")
+        }
+    }
+
+    private fun loadFuelTypesForVehicleForm() {
+        api.get("/company/fuel-types") { result ->
+            if (!result.isSuccess) {
+                showError(result.message)
+                return@get
+            }
+
+            val fuelTypes = result.body.optJSONArray("data") ?: JSONArray()
+            if (fuelTypes.length() == 0) {
+                showError("لا توجد أنواع وقود متاحة لإضافة مركبة")
+                return@get
+            }
+
+            showVehicleForm(fuelTypes)
+        }
+    }
+
+    private fun showVehicleForm(fuelTypes: JSONArray) {
+        val form = createFormContainer()
+        val plateInput = addFormInput(form, "رقم اللوحة", InputType.TYPE_CLASS_TEXT)
+        val modelInput = addFormInput(form, "الموديل", InputType.TYPE_CLASS_TEXT)
+        val fuelLabels = (0 until fuelTypes.length()).map { index ->
+            val fuel = fuelTypes.optJSONObject(index) ?: JSONObject()
+            "${fuel.optString("name")} — ${formatCurrency(fuel.optDouble("price_per_liter"))}/لتر"
+        }
+        val fuelSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@CompanyAdminActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                fuelLabels
+            )
+            background = ContextCompat.getDrawable(this@CompanyAdminActivity, R.drawable.bg_input)
+            setPadding(dp(10), 0, dp(10), 0)
+        }
+        form.addView(fuelSpinner, formFieldLayout())
+        val formError = formErrorView(form)
+        val dialog = createFormDialog("إضافة مركبة", form)
+        dialog.setOnShowListener {
+            val saveButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            saveButton.setOnClickListener {
+                val plate = plateInput.text.toString().trim()
+                val model = modelInput.text.toString().trim()
+                if (plate.isEmpty() || model.isEmpty()) {
+                    showFormError(formError, "أدخل رقم اللوحة والموديل")
+                    return@setOnClickListener
+                }
+
+                val fuelType = fuelTypes.optJSONObject(fuelSpinner.selectedItemPosition)
+                if (fuelType == null) {
+                    showFormError(formError, "اختر نوع الوقود")
+                    return@setOnClickListener
+                }
+
+                val payload = JSONObject()
+                    .put("plate_number", plate)
+                    .put("model", model)
+                    .put("fuel_type_id", fuelType.optInt("id"))
+                submitForm(
+                    dialog,
+                    saveButton,
+                    formError,
+                    "/company/vehicles",
+                    payload,
+                    "تمت إضافة المركبة بنجاح"
+                )
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showDriverForm() {
+        val form = createFormContainer()
+        val nameInput = addFormInput(form, "اسم السائق", InputType.TYPE_CLASS_TEXT)
+        val phoneInput = addFormInput(form, "رقم الهاتف (اختياري)", InputType.TYPE_CLASS_PHONE)
+        val nationalIdInput = addFormInput(form, "الرقم القومي (اختياري)", InputType.TYPE_CLASS_TEXT)
+        val pinInput = addFormInput(
+            form,
+            "كود PIN (من 4 إلى 6 أرقام)",
+            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        ).apply {
+            filters = arrayOf(android.text.InputFilter.LengthFilter(6))
+        }
+        val formError = formErrorView(form)
+        val dialog = createFormDialog("إضافة سائق", form)
+        dialog.setOnShowListener {
+            val saveButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            saveButton.setOnClickListener {
+                val name = nameInput.text.toString().trim()
+                val pin = pinInput.text.toString()
+                if (name.isEmpty()) {
+                    showFormError(formError, "أدخل اسم السائق")
+                    return@setOnClickListener
+                }
+                if (!pin.matches(Regex("^\\d{4,6}$"))) {
+                    showFormError(formError, "كود PIN يجب أن يتكون من 4 إلى 6 أرقام")
+                    return@setOnClickListener
+                }
+
+                val payload = JSONObject()
+                    .put("name", name)
+                    .put("pin", pin)
+                    .put("phone", phoneInput.text.toString().trim())
+                    .put("national_id", nationalIdInput.text.toString().trim())
+                submitForm(
+                    dialog,
+                    saveButton,
+                    formError,
+                    "/company/drivers",
+                    payload,
+                    "تمت إضافة السائق بنجاح"
+                )
+            }
+        }
+        dialog.show()
+    }
+
+    private fun submitForm(
+        dialog: AlertDialog,
+        saveButton: Button,
+        formError: TextView,
+        path: String,
+        payload: JSONObject,
+        successMessage: String
+    ) {
+        saveButton.isEnabled = false
+        saveButton.text = "جاري الحفظ..."
+        api.post(path, payload) { result ->
+            if (result.isSuccess) {
+                dialog.dismiss()
+                Toast.makeText(this, successMessage, Toast.LENGTH_SHORT).show()
+                loadSection()
+                return@post
+            }
+
+            saveButton.isEnabled = true
+            saveButton.text = "حفظ"
+            showFormError(formError, result.message)
+        }
+    }
+
+    private fun createFormDialog(title: String, form: LinearLayout): AlertDialog {
+        val scrollView = ScrollView(this).apply {
+            isFillViewport = true
+            addView(form)
+        }
+        return AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(scrollView)
+            .setPositiveButton("حفظ", null)
+            .setNegativeButton("إلغاء", null)
+            .create()
+    }
+
+    private fun createFormContainer(): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(8))
+        }
+
+    private fun addFormInput(form: LinearLayout, hint: String, inputType: Int): EditText =
+        EditText(this).apply {
+            this.hint = hint
+            this.inputType = inputType
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(this@CompanyAdminActivity, R.color.pf_charcoal))
+            background = ContextCompat.getDrawable(this@CompanyAdminActivity, R.drawable.bg_input)
+            setPadding(dp(12), 0, dp(12), 0)
+            form.addView(this, formFieldLayout())
+        }
+
+    private fun formFieldLayout(): LinearLayout.LayoutParams =
+        LinearLayout.LayoutParams(-1, dp(50)).apply {
+            bottomMargin = dp(10)
+        }
+
+    private fun formErrorView(form: LinearLayout): TextView =
+        makeText("", 12, R.color.pf_red, true).apply {
+            visibility = View.GONE
+            form.addView(this, LinearLayout.LayoutParams(-1, -2))
+        }
+
+    private fun showFormError(errorView: TextView, message: String) {
+        errorView.text = message
+        errorView.visibility = View.VISIBLE
     }
 
     private fun loadSection() {
