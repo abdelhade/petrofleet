@@ -13,6 +13,7 @@ use App\Models\LedgerEntry;
 use App\Models\Vehicle;
 use App\Models\AuditLog;
 use App\Models\PosDevice;
+use App\Models\WorkerShift;
 use App\Services\TransactionService;
 use App\Services\AuditService;
 use Illuminate\Http\Request;
@@ -827,6 +828,156 @@ class SuperAdminController extends Controller
         }
 
         return response()->json(['success' => true, 'data' => $query->paginate(25)]);
+    }
+
+    public function workers(Request $request)
+    {
+        $query = User::with('station')
+            ->whereIn('role', ['attendant', 'worker'])
+            ->when($request->filled('station_id'), fn ($query) => $query->where('station_id', (int) $request->station_id))
+            ->when($request->filled('search'), function ($query) use ($request) {
+                $search = trim((string) $request->search);
+                $query->where(function ($query) use ($search) {
+                    $query->where('username', 'like', "%{$search}%")
+                        ->orWhere('full_name', 'like', "%{$search}%");
+                });
+            })
+            ->orderBy('full_name')
+            ->get()
+            ->map(fn (User $worker) => [
+                'id' => $worker->id,
+                'full_name' => $worker->full_name,
+                'username' => $worker->username,
+                'phone' => $worker->phone,
+                'role' => $worker->role,
+                'station_id' => $worker->station_id,
+                'station_name' => $worker->station?->name,
+                'status' => $worker->status,
+            ]);
+
+        return response()->json(['success' => true, 'data' => $query]);
+    }
+
+    public function storeWorker(Request $request)
+    {
+        $request->merge([
+            'username' => trim((string) $request->input('username')),
+        ]);
+
+        $validated = $request->validate([
+            'full_name' => 'required|string|max:150',
+            'username' => 'required|string|max:100|unique:users,username',
+            'password' => 'required|string|min:8|max:255',
+            'role' => 'required|in:attendant,worker',
+            'station_id' => 'required|integer|exists:stations,id',
+            'phone' => 'nullable|string|max:50',
+            'status' => 'nullable|in:active,suspended',
+        ]);
+
+        return DB::transaction(function () use ($request, $validated) {
+            $worker = User::createWithCredentials([
+                'role' => $validated['role'],
+                'station_id' => $validated['station_id'],
+                'username' => $validated['username'],
+                'password_hash' => Hash::make($validated['password']),
+                'full_name' => trim($validated['full_name']),
+                'phone' => $validated['phone'] ?? null,
+                'status' => $validated['status'] ?? 'active',
+            ]);
+
+            AuditService::record($request, 'worker.created', 'user', $worker->id, [
+                'role' => $worker->role,
+                'station_id' => $worker->station_id,
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'تم إضافة العامل بنجاح',
+                'workerId' => $worker->id,
+            ], 201);
+        });
+    }
+
+    public function updateWorker(Request $request, $id)
+    {
+        $worker = User::whereIn('role', ['attendant', 'worker'])->findOrFail($id);
+        if ($request->exists('username')) {
+            $request->merge(['username' => trim((string) $request->input('username'))]);
+        }
+
+        $validated = $request->validate([
+            'full_name' => 'sometimes|required|string|max:150',
+            'username' => [
+                'sometimes',
+                'required',
+                'string',
+                'max:100',
+                Rule::unique('users', 'username')->ignore($worker->id),
+            ],
+            'password' => 'sometimes|nullable|string|min:8|max:255',
+            'role' => 'sometimes|required|in:attendant,worker',
+            'station_id' => 'sometimes|required|integer|exists:stations,id',
+            'phone' => 'sometimes|nullable|string|max:50',
+            'status' => 'sometimes|required|in:active,suspended',
+        ]);
+
+        $before = $worker->only(['full_name', 'username', 'phone', 'role', 'station_id', 'status']);
+        $passwordChanged = filled($validated['password'] ?? null);
+        $accessChanged = collect(['role', 'station_id', 'status'])
+            ->contains(fn (string $field) => array_key_exists($field, $validated) && $validated[$field] != $worker->{$field});
+
+        DB::transaction(function () use ($request, $worker, $validated, $before, $passwordChanged, $accessChanged) {
+            $worker->fill(collect($validated)->except('password')->all());
+
+            if ($passwordChanged) {
+                $worker->password_hash = Hash::make($validated['password']);
+                $worker->password_changed_at = now();
+            }
+
+            $worker->syncLegacyAuthenticationColumns();
+            $worker->save();
+            $worker->syncRoles([$worker->role]);
+
+            if ($passwordChanged || $accessChanged) {
+                $worker->tokens()->delete();
+            }
+
+            AuditService::record($request, 'worker.updated', 'user', $worker->id, [
+                'before' => $before,
+                'after' => $worker->only(['full_name', 'username', 'phone', 'role', 'station_id', 'status']),
+            ]);
+        });
+
+        return response()->json(['success' => true, 'message' => 'تم تحديث بيانات العامل بنجاح']);
+    }
+
+    public function destroyWorker(Request $request, $id)
+    {
+        $worker = User::whereIn('role', ['attendant', 'worker'])->findOrFail($id);
+
+        if ($request->user()->is($worker)) {
+            return response()->json(['success' => false, 'message' => 'لا يمكن حذف حسابك أثناء تسجيل الدخول'], 409);
+        }
+
+        if (FuelTransaction::where('attendant_id', $worker->id)->exists()
+            || WorkerShift::where('worker_id', $worker->id)->exists()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'للعامل سجل شيفت أو عمليات؛ غيّر حالة الحساب إلى موقوف للحفاظ على السجلات',
+            ], 409);
+        }
+
+        DB::transaction(function () use ($request, $worker) {
+            AuditService::record($request, 'worker.deleted', 'user', $worker->id, [
+                'username' => $worker->username,
+                'station_id' => $worker->station_id,
+            ]);
+            $worker->tokens()->delete();
+            $worker->syncRoles([]);
+            $worker->delete();
+        });
+
+        return response()->json(['success' => true, 'message' => 'تم حذف العامل بنجاح']);
     }
 
     public function storeUser(Request $request)

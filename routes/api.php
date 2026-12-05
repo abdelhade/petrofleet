@@ -59,6 +59,10 @@ Route::prefix('v1')->group(function () {
             Route::post('/stations', [SuperAdminController::class, 'storeStation']);
             Route::patch('/stations/{id}', [SuperAdminController::class, 'updateStation']);
             Route::post('/attendants', [SuperAdminController::class, 'storeAttendant']);
+            Route::get('/workers', [SuperAdminController::class, 'workers']);
+            Route::post('/workers', [SuperAdminController::class, 'storeWorker']);
+            Route::patch('/workers/{id}', [SuperAdminController::class, 'updateWorker']);
+            Route::delete('/workers/{id}', [SuperAdminController::class, 'destroyWorker']);
             Route::get('/stations/{id}/devices', [SuperAdminController::class, 'stationDevices']);
             Route::post('/stations/{id}/devices', [SuperAdminController::class, 'storeStationDevice']);
             Route::patch('/stations/{stationId}/devices/{deviceId}', [SuperAdminController::class, 'updateStationDevice']);
@@ -92,26 +96,28 @@ Route::prefix('v1')->group(function () {
             'permission:company.manage',
             'scope.tenant',
         ])->prefix('company')->group(function () {
-            Route::get('/dashboard', [CompanyController::class, 'dashboard']);
-            Route::get('/fuel-types', [CompanyController::class, 'fuelTypes']);
-            Route::get('/vehicles', [CompanyController::class, 'vehicles']);
-            Route::post('/vehicles', [CompanyController::class, 'storeVehicle']);
-            Route::patch('/vehicles/{id}', [CompanyController::class, 'updateVehicle']);
-            Route::post('/vehicles/{id}/nfc-tag', [CompanyController::class, 'pairNfcTag']);
-            Route::put('/vehicles/{id}/policy', [CompanyController::class, 'updateVehiclePolicy']);
-            Route::get('/cards', [CompanyController::class, 'cards']);
-            Route::patch('/cards/{id}', [CompanyController::class, 'updateCard']);
+            Route::get('/dashboard', [CompanyController::class, 'dashboard'])->middleware('permission:company.manage');
+            Route::get('/fuel-types', [CompanyController::class, 'fuelTypes'])->middleware('permission:vehicle.manage');
+            Route::get('/vehicles', [CompanyController::class, 'vehicles'])->middleware('permission:vehicle.manage');
+            Route::post('/vehicles', [CompanyController::class, 'storeVehicle'])->middleware('permission:vehicle.manage');
+            Route::patch('/vehicles/{id}', [CompanyController::class, 'updateVehicle'])->middleware('permission:vehicle.manage');
+            Route::post('/vehicles/{id}/nfc-tag', [CompanyController::class, 'pairNfcTag'])->middleware('permission:nfc.manage');
+            Route::put('/vehicles/{id}/policy', [CompanyController::class, 'updateVehiclePolicy'])->middleware('permission:vehicle.manage');
+            Route::get('/cards', [CompanyController::class, 'cards'])->middleware('permission:nfc.manage');
+            Route::post('/cards', [CompanyController::class, 'storeCard'])->middleware('permission:nfc.manage');
+            Route::patch('/cards/{id}', [CompanyController::class, 'updateCard'])->middleware('permission:nfc.manage');
+            Route::get('/qr-codes', [CompanyController::class, 'qrCodes'])->middleware('permission:nfc.manage');
 
-            Route::get('/drivers', [CompanyController::class, 'drivers']);
-            Route::post('/drivers', [CompanyController::class, 'storeDriver']);
-            Route::patch('/drivers/{id}', [CompanyController::class, 'updateDriver']);
-            Route::patch('/drivers/{id}/reset-pin', [CompanyController::class, 'resetDriverPin']);
+            Route::get('/drivers', [CompanyController::class, 'drivers'])->middleware('permission:driver.manage');
+            Route::post('/drivers', [CompanyController::class, 'storeDriver'])->middleware('permission:driver.manage');
+            Route::patch('/drivers/{id}', [CompanyController::class, 'updateDriver'])->middleware('permission:driver.manage');
+            Route::patch('/drivers/{id}/reset-pin', [CompanyController::class, 'resetDriverPin'])->middleware('permission:driver.manage');
 
-            Route::get('/transactions', [CompanyController::class, 'transactions']);
-            Route::get('/ledger', [CompanyController::class, 'ledger']);
-            Route::get('/wallet', [CompanyController::class, 'wallet']);
-            Route::get('/reports', [ReportController::class, 'company']);
-            Route::post('/bulk-import', [CompanyController::class, 'bulkImport']);
+            Route::get('/transactions', [CompanyController::class, 'transactions'])->middleware('permission:transaction.view');
+            Route::get('/ledger', [CompanyController::class, 'ledger'])->middleware('permission:ledger.view');
+            Route::get('/wallet', [CompanyController::class, 'wallet'])->middleware('permission:ledger.view');
+            Route::get('/reports', [ReportController::class, 'company'])->middleware('permission:report.view');
+            Route::post('/bulk-import', [CompanyController::class, 'bulkImport'])->middleware('permission:company.manage');
         });
 
         // 3. Station Attendant & Fueling Engine Module

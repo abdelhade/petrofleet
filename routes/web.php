@@ -20,6 +20,7 @@ Route::get('/dashboard', function () {
 Route::middleware('auth')->group(function () {
     Route::middleware(['role:super_admin', 'permission:admin.manage'])->prefix('admin')->group(function () {
         Route::view('/companies', 'crud.resource', ['title' => 'إدارة الشركات', 'resource' => 'companies']);
+        Route::view('/workers', 'crud.resource', ['title' => 'إدارة العمال', 'resource' => 'workers']);
         Route::view('/stations', 'crud.resource', ['title' => 'إدارة المحطات', 'resource' => 'stations']);
         Route::view('/users', 'crud.resource', ['title' => 'إدارة المستخدمين', 'resource' => 'users']);
         Route::view('/vehicles', 'crud.resource', ['title' => 'إدارة المركبات', 'resource' => 'vehicles']);

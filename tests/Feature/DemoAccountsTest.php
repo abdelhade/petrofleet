@@ -64,6 +64,25 @@ class DemoAccountsTest extends TestCase
         }
     }
 
+    public function test_super_admin_wallet_requires_and_accepts_company_scope(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $token = $this->postJson('/api/v1/auth/login', [
+            'username' => 'admin',
+            'password' => 'admin123',
+        ])->assertOk()->json('token');
+        $company = Company::query()->firstOrFail();
+
+        $this->withToken($token)->getJson('/api/v1/company/wallet')
+            ->assertStatus(400);
+
+        $this->withToken($token)->getJson('/api/v1/company/wallet?company_id='.$company->id)
+            ->assertOk()
+            ->assertJsonPath('data.company.id', $company->id)
+            ->assertJsonPath('data.company.billing_type', $company->billing_type);
+    }
+
     public function test_admin_can_create_users_with_legacy_auth_columns(): void
     {
         $this->seed(DatabaseSeeder::class);

@@ -192,38 +192,88 @@ class CompanyController extends Controller
      */
     public function pairNfcTag(Request $request, $id)
     {
+        return $this->assignNfcTag($request, (int) $id);
+    }
+
+    public function storeCard(Request $request)
+    {
+        $validated = $request->validate([
+            'vehicle_id' => 'required|integer',
+        ]);
+
+        return $this->assignNfcTag($request, (int) $validated['vehicle_id']);
+    }
+
+    private function assignNfcTag(Request $request, int $vehicleId)
+    {
         $companyId = $request->tenant_company_id;
-        $request->validate(['tag_uid' => 'required|string']);
+        $validated = $request->validate([
+            'tag_uid' => 'required|string|max:100',
+            'tag_type' => 'nullable|string|max:50',
+        ]);
+        $tagUid = trim($validated['tag_uid']);
 
-        $vehicle = Vehicle::where('id', $id)->where('company_id', $companyId)->firstOrFail();
-        $tagUid = trim($request->tag_uid);
+        return DB::transaction(function () use ($request, $companyId, $vehicleId, $tagUid, $validated) {
+            $vehicle = Vehicle::where('id', $vehicleId)
+                ->where('company_id', $companyId)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $existing = NfcTag::where('tag_uid', $tagUid)->lockForUpdate()->first();
+            $currentTag = NfcTag::where('vehicle_id', $vehicle->id)->lockForUpdate()->first();
+            if ($currentTag?->tag_uid === $tagUid && $currentTag->status === 'active') {
+                return response()->json([
+                    'success' => true,
+                    'message' => 'بطاقة NFC مرتبطة بالفعل بهذه السيارة',
+                    'cardId' => $currentTag->id,
+                ]);
+            }
 
-        // Check if assigned to another active vehicle
-        $existing = NfcTag::where('tag_uid', $tagUid)
-            ->where('status', 'active')
-            ->where('vehicle_id', '!=', $vehicle->id)
-            ->first();
+            if ($existing) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'رمز بطاقة NFC مستخدم أو ملغى ولا يمكن ربطه مرة أخرى',
+                ], 409);
+            }
 
-        if ($existing) {
-            return response()->json([
-                'success' => false,
-                'message' => 'شريحة الـ NFC هذه مرتبطة بالفعل بسيارة أخرى نشطة'
-            ], 400);
-        }
+            if ($currentTag) {
+                $currentTag->update(['vehicle_id' => null, 'status' => 'revoked']);
+                NfcTagHistory::create([
+                    'nfc_tag_id' => $currentTag->id,
+                    'tag_uid' => $currentTag->tag_uid,
+                    'vehicle_id' => $vehicle->id,
+                    'action' => 'replaced',
+                    'performed_by' => $request->user()->id,
+                    'reason' => 'تم استبدال البطاقة',
+                    'created_at' => now(),
+                ]);
+            }
 
-        // Unpair previous tag for this vehicle
-        NfcTag::where('vehicle_id', $vehicle->id)->update(['vehicle_id' => null, 'status' => 'revoked']);
-
-        NfcTag::updateOrCreate(
-            ['tag_uid' => $tagUid],
-            [
+            $tag = NfcTag::create([
+                'tag_uid' => $tagUid,
                 'vehicle_id' => $vehicle->id,
-                'tag_type' => $request->tag_type ?? 'NTAG424_DNA',
+                'tag_type' => $validated['tag_type'] ?? 'NTAG424_DNA',
                 'status' => 'active',
-            ]
-        );
+            ]);
 
-        return response()->json(['success' => true, 'message' => 'تم ربط وتشفير كارت الـ NFC بالسيارة بنجاح']);
+            NfcTagHistory::create([
+                'nfc_tag_id' => $tag->id,
+                'tag_uid' => $tag->tag_uid,
+                'vehicle_id' => $vehicle->id,
+                'action' => 'paired',
+                'performed_by' => $request->user()->id,
+                'created_at' => now(),
+            ]);
+            AuditService::record($request, 'nfc_tag.paired', 'nfc_tag', $tag->id, [
+                'vehicle_id' => $vehicle->id,
+                'tag_uid' => $tag->tag_uid,
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'تم ربط بطاقة NFC بالسيارة بنجاح',
+                'cardId' => $tag->id,
+            ], 201);
+        });
     }
 
     public function cards(Request $request)
@@ -235,6 +285,22 @@ class CompanyController extends Controller
             ->paginate((int) ($request->limit ?? 50));
 
         return response()->json(['success' => true, 'data' => $cards]);
+    }
+
+    public function qrCodes(Request $request)
+    {
+        $vehicles = Vehicle::where('company_id', $request->tenant_company_id)
+            ->orderBy('plate_number')
+            ->get()
+            ->map(fn (Vehicle $vehicle) => [
+                'id' => $vehicle->id,
+                'plate_number' => $vehicle->plate_number,
+                'model' => $vehicle->model,
+                'status' => $vehicle->status,
+                'qr_payload' => $vehicle->qrPayload(),
+            ]);
+
+        return response()->json(['success' => true, 'data' => $vehicles]);
     }
 
     public function updateCard(Request $request, $id)

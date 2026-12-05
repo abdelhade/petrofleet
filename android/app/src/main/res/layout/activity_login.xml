@@ -40,7 +40,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="14dp"
-                android:text="تسجيل دخول العامل"
+                android:text="تسجيل الدخول إلى PetroFleet"
                 android:textColor="@color/pf_charcoal"
                 android:textSize="17sp"
                 android:textStyle="bold" />
@@ -171,6 +171,17 @@
                 android:background="@drawable/bg_btn_muted"
                 android:text="تعبئة حساب العامل التجريبي (worker)"
                 android:textColor="@color/pf_charcoal"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnDemoCompanyFill"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_btn_muted"
+                android:text="تعبئة حساب مسؤول الشركة التجريبي"
+                android:textColor="@color/pf_cobalt"
                 android:textSize="12sp"
                 android:textStyle="bold" />
 
