@@ -15,14 +15,35 @@ class DriverController extends Controller
     public function login(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'driver_id' => ['required', 'integer', 'min:1'],
+            'driver_identifier' => ['required_without:driver_id', 'string', 'max:50'],
+            'driver_id' => ['required_without:driver_identifier', 'integer', 'min:1'],
             'pin' => ['required', 'string', 'regex:/^\d{4,6}$/'],
         ]);
+        $identifier = trim((string) ($validated['driver_identifier'] ?? $validated['driver_id']));
 
-        return DB::transaction(function () use ($validated): JsonResponse {
-            $driver = Driver::query()
-                ->lockForUpdate()
-                ->find($validated['driver_id']);
+        return DB::transaction(function () use ($validated, $identifier): JsonResponse {
+            $driver = ctype_digit($identifier)
+                ? Driver::query()->lockForUpdate()->find((int) $identifier)
+                : null;
+
+            if (!$driver) {
+                $phoneMatches = Driver::query()
+                    ->where('phone', $identifier)
+                    ->orderBy('id')
+                    ->limit(2)
+                    ->lockForUpdate()
+                    ->get();
+
+                if ($phoneMatches->count() > 1) {
+                    return response()->json([
+                        'success' => false,
+                        'code' => 'DRIVER_PHONE_NOT_UNIQUE',
+                        'message' => 'رقم الهاتف مرتبط بأكثر من سائق. استخدم رقم السائق الموضح لدى المسؤول',
+                    ], 409);
+                }
+
+                $driver = $phoneMatches->first();
+            }
 
             if (!$driver) {
                 return response()->json([
