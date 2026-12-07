@@ -53,8 +53,8 @@ async function testLaravelFlow() {
     body: JSON.stringify({
       tag_uid: 'NFC-424-DNA-001',
       device_code: 'POS-DEMO-001',
-      gps_lat: 30.0131,
-      gps_lng: 31.4328,
+      gps_lat: 30.96068,
+      gps_lng: 31.24435,
       gps_captured_at: Date.now()
     })
   }).then(r => r.json());
@@ -95,8 +95,8 @@ async function testLaravelFlow() {
       liters: liters,
       driver_id: driverId,
       driver_pin: '1234',
-      gps_lat: 30.0131,
-      gps_lng: 31.4328,
+      gps_lat: 30.96068,
+      gps_lng: 31.24435,
       gps_captured_at: Date.now(),
       device_id: 'LARAVEL-POS-01'
     })

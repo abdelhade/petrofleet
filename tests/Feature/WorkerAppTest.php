@@ -69,8 +69,8 @@ class WorkerAppTest extends TestCase
             'method' => 'nfc',
             'tag_uid' => 'NFC-424-DNA-001',
             'device_code' => 'POS-DEMO-001',
-            'gps_lat' => 30.0131,
-            'gps_lng' => 31.4328,
+            'gps_lat' => 30.96068,
+            'gps_lng' => 31.24435,
             'gps_captured_at' => $this->gpsCapturedAt(),
         ])->assertOk()
             ->assertJsonPath('success', true)
@@ -89,8 +89,8 @@ class WorkerAppTest extends TestCase
             'method' => 'qr',
             'qr_payload' => $vehicle->qrPayload(),
             'device_code' => 'POS-DEMO-001',
-            'gps_lat' => 30.0131,
-            'gps_lng' => 31.4328,
+            'gps_lat' => 30.96068,
+            'gps_lng' => 31.24435,
             'gps_captured_at' => $this->gpsCapturedAt(),
         ])->assertOk()
             ->assertJsonPath('data.verification_method', 'qr')
@@ -101,8 +101,8 @@ class WorkerAppTest extends TestCase
             'method' => 'manual',
             'plate_number' => 'طسر4821',
             'device_code' => 'POS-DEMO-001',
-            'gps_lat' => 30.0131,
-            'gps_lng' => 31.4328,
+            'gps_lat' => 30.96068,
+            'gps_lng' => 31.24435,
             'gps_captured_at' => $this->gpsCapturedAt(),
         ])->assertOk()
             ->assertJsonPath('data.verification_method', 'manual')
@@ -121,8 +121,8 @@ class WorkerAppTest extends TestCase
                 'driver_pin' => '1234',
                 'verification_method' => $method,
                 'device_id' => 'UNAPPROVED-CLIENT-DEVICE',
-                'gps_lat' => 30.0131,
-                'gps_lng' => 31.4328,
+                'gps_lat' => 30.96068,
+                'gps_lng' => 31.24435,
                 'gps_captured_at' => $this->gpsCapturedAt(),
             ])->assertOk()
                 ->assertJsonPath('success', true)
@@ -199,15 +199,15 @@ class WorkerAppTest extends TestCase
             'method' => 'manual',
             'vehicle_id' => $vehicle->id,
             'device_code' => 'POS-DEMO-001',
-            'gps_lat' => 30.0131,
-            'gps_lng' => 31.4328,
+            'gps_lat' => 30.96068,
+            'gps_lng' => 31.24435,
             'gps_captured_at' => $this->gpsCapturedAt() - 120001,
         ])->assertStatus(422)
             ->assertJsonPath('code', 'GPS_LOCATION_STALE');
 
         $outsideGps = [
             'gps_lat' => 30.02,
-            'gps_lng' => 31.4328,
+            'gps_lng' => 31.24435,
             'gps_captured_at' => $this->gpsCapturedAt(),
         ];
         $this->withToken($token)->postJson('/api/v1/fueling/verify-vehicle', [
@@ -281,8 +281,8 @@ class WorkerAppTest extends TestCase
         ])->assertOk();
 
         $gps = [
-            'gps_lat' => 30.0131,
-            'gps_lng' => 31.4328,
+            'gps_lat' => 30.96068,
+            'gps_lng' => 31.24435,
             'gps_captured_at' => $this->gpsCapturedAt(),
         ];
         $this->withToken($token)->postJson('/api/v1/fueling/verify-vehicle', [
