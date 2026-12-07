@@ -562,7 +562,7 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
     // GPS & VEHICLE SEARCH
     // ----------------------------------------------------
     private fun refreshLocation() {
-        requestFreshLocation { location -> updateGpsDisplay(location) }
+        requestFreshLocation {}
     }
 
     private fun requestFreshLocation(onResult: (Location?) -> Unit) {
@@ -590,17 +590,36 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
             return
         }
 
-        val provider = when {
-            locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
-            locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
-            else -> null
+        val providers = mutableListOf<String>()
+        if (fine && locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+            providers.add(LocationManager.GPS_PROVIDER)
         }
-        if (provider == null) {
+        if (locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
+            providers.add(LocationManager.NETWORK_PROVIDER)
+        }
+
+        if (providers.isEmpty()) {
             updateGpsDisplay(null)
             onResult(null)
             return
         }
 
+        requestLocationFromProvider(locationManager, providers, 0, onResult)
+    }
+
+    private fun requestLocationFromProvider(
+        locationManager: LocationManager,
+        providers: List<String>,
+        providerIndex: Int,
+        onResult: (Location?) -> Unit
+    ) {
+        if (providerIndex >= providers.size) {
+            updateGpsDisplay(null)
+            onResult(null)
+            return
+        }
+
+        val provider = providers[providerIndex]
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             var completed = false
             val handler = Handler(Looper.getMainLooper())
@@ -609,8 +628,7 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
                 if (!completed) {
                     completed = true
                     cancellation.cancel()
-                    updateGpsDisplay(null)
-                    onResult(null)
+                    requestLocationFromProvider(locationManager, providers, providerIndex + 1, onResult)
                 }
             }
             handler.postDelayed(timeout, 10000)
@@ -620,15 +638,19 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
                     if (completed) return@getCurrentLocation
                     completed = true
                     handler.removeCallbacks(timeout)
-                    updateGpsDisplay(location)
-                    onResult(location?.takeIf(::isFreshLocation))
+                    val freshLocation = location?.takeIf(::isFreshLocation)
+                    if (freshLocation != null) {
+                        updateGpsDisplay(freshLocation)
+                        onResult(freshLocation)
+                    } else {
+                        requestLocationFromProvider(locationManager, providers, providerIndex + 1, onResult)
+                    }
                 }
             } catch (_: SecurityException) {
                 completed = true
                 handler.removeCallbacks(timeout)
                 cancellation.cancel()
-                updateGpsDisplay(null)
-                onResult(null)
+                requestLocationFromProvider(locationManager, providers, providerIndex + 1, onResult)
             }
             return
         }
@@ -642,8 +664,13 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
                 completed = true
                 handler.removeCallbacks(timeout)
                 locationManager.removeUpdates(this)
-                updateGpsDisplay(location)
-                onResult(location.takeIf(::isFreshLocation))
+                val freshLocation = location.takeIf(::isFreshLocation)
+                if (freshLocation != null) {
+                    updateGpsDisplay(freshLocation)
+                    onResult(freshLocation)
+                } else {
+                    requestLocationFromProvider(locationManager, providers, providerIndex + 1, onResult)
+                }
             }
 
             @Deprecated("Deprecated in Android")
@@ -657,8 +684,7 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
             if (!completed) {
                 completed = true
                 locationManager.removeUpdates(listener)
-                updateGpsDisplay(null)
-                onResult(null)
+                requestLocationFromProvider(locationManager, providers, providerIndex + 1, onResult)
             }
         }
 
@@ -666,9 +692,10 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
             locationManager.requestSingleUpdate(provider, listener, Looper.getMainLooper())
             handler.postDelayed(timeout, 10000)
         } catch (_: SecurityException) {
+            completed = true
             handler.removeCallbacks(timeout)
-            updateGpsDisplay(null)
-            onResult(null)
+            locationManager.removeUpdates(listener)
+            requestLocationFromProvider(locationManager, providers, providerIndex + 1, onResult)
         }
     }
 
@@ -692,7 +719,7 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
         gpsLat = location.latitude
         gpsLng = location.longitude
         gpsCapturedAt = location.time
-        tvGpsCoords.text = String.format(Locale.US, "%.5f, %.5f (GPS مباشر)", location.latitude, location.longitude)
+        tvGpsCoords.text = String.format(Locale.US, "%.5f, %.5f (موقع مباشر)", location.latitude, location.longitude)
         tvGeoBadge.text = "الموقع محدث"
         tvGeoBadge.setBackgroundResource(R.drawable.bg_pill_amber)
         tvGeoBadge.setTextColor(ContextCompat.getColor(this, R.color.pf_amber))
