@@ -251,7 +251,7 @@ class WorkerAppTest extends TestCase
         ]);
     }
 
-    public function test_final_confirmation_rechecks_driver_assignment_and_vehicle_quota(): void
+    public function test_fueling_lists_company_drivers_and_confirmation_rechecks_quota(): void
     {
         $this->seed(DatabaseSeeder::class);
 
@@ -272,7 +272,7 @@ class WorkerAppTest extends TestCase
             'locked_until' => null,
             'status' => 'active',
         ]);
-        $vehicle->daily_limit_liters = 5;
+        $vehicle->daily_limit_liters = 10;
         $vehicle->save();
 
         $this->withToken($token)->postJson('/api/v1/worker/shift/start', [
@@ -285,19 +285,22 @@ class WorkerAppTest extends TestCase
             'gps_lng' => 31.24435,
             'gps_captured_at' => $this->gpsCapturedAt(),
         ];
-        $this->withToken($token)->postJson('/api/v1/fueling/verify-vehicle', [
+        $verification = $this->withToken($token)->postJson('/api/v1/fueling/verify-vehicle', [
             'method' => 'manual',
             'vehicle_id' => $vehicle->id,
             'device_code' => 'POS-DEMO-001',
             ...$gps,
         ])->assertOk()
-            ->assertJsonCount(1, 'data.eligible_drivers')
-            ->assertJsonPath('data.eligible_drivers.0.id', $assignedDriver->id);
+            ->assertJsonCount(2, 'data.eligible_drivers');
+        $this->assertEqualsCanonicalizing(
+            [$assignedDriver->id, $unassignedDriver->id],
+            array_column($verification->json('data.eligible_drivers'), 'id')
+        );
 
         $payload = [
             'vehicle_id' => $vehicle->id,
             'fuel_type_id' => $vehicle->fuel_type_id,
-            'liters' => 6,
+            'liters' => 4,
             'driver_pin' => '1234',
             'verification_method' => 'manual',
             ...$gps,
@@ -307,21 +310,20 @@ class WorkerAppTest extends TestCase
             ...$payload,
             'idempotency_key' => 'unassigned-driver-test',
             'driver_id' => $unassignedDriver->id,
-        ])->assertStatus(403)
-            ->assertJsonPath('code', 'DRIVER_NOT_ASSIGNED');
+        ])->assertOk()
+            ->assertJsonPath('transaction.driver_name', 'سائق غير معين');
 
         $this->withToken($token)->postJson('/api/v1/fueling/confirm', [
             ...$payload,
             'idempotency_key' => 'daily-limit-test',
-            'liters' => 6,
+            'liters' => 7,
             'driver_id' => $assignedDriver->id,
         ])->assertStatus(403)
             ->assertJsonPath('code', 'DAILY_LIMIT_EXCEEDED');
 
-        $this->assertDatabaseCount('fuel_transactions', 0);
-        $this->assertDatabaseHas('pos_rejections', [
-            'reason_code' => 'DRIVER_NOT_ASSIGNED',
-            'vehicle_id' => $vehicle->id,
+        $this->assertDatabaseCount('fuel_transactions', 1);
+        $this->assertDatabaseHas('fuel_transactions', [
+            'idempotency_key' => 'unassigned-driver-test',
             'driver_id' => $unassignedDriver->id,
         ]);
         $this->assertDatabaseHas('pos_rejections', [

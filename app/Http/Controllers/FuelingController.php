@@ -333,20 +333,6 @@ class FuelingController extends Controller
                 );
             }
 
-            $isDriverAssigned = DB::table('driver_vehicle_whitelist')
-                ->where('driver_id', $driver->id)
-                ->where('vehicle_id', $vehicle->id)
-                ->lockForUpdate()
-                ->first() !== null;
-            if (! $isDriverAssigned) {
-                return $this->rejectFuelingRequest(
-                    $request,
-                    'DRIVER_NOT_ASSIGNED',
-                    'السائق غير معين لهذه المركبة',
-                    403
-                );
-            }
-
             if ((int) $request->fuel_type_id !== (int) $vehicle->fuel_type_id) {
                 return $this->rejectFuelingRequest(
                     $request,
@@ -1068,10 +1054,9 @@ class FuelingController extends Controller
             $maxAffordableLiters
         );
 
-        // Drivers must be explicitly assigned to this vehicle.
         $drivers = Driver::where('company_id', $company->id)
             ->where('status', 'active')
-            ->whereHas('whitelistedVehicles', fn ($query) => $query->whereKey($vehicle->id))
+            ->orderBy('name')
             ->get()
             ->map(fn ($d) => ['id' => $d->id, 'name' => $d->name, 'phone' => $d->phone]);
 
