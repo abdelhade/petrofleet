@@ -45,6 +45,39 @@
                 android:textSize="17sp"
                 android:textStyle="bold" />
 
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnLoginStaffMode"
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_marginEnd="5dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_btn_cobalt"
+                    android:minWidth="0dp"
+                    android:text="عامل / مسؤول"
+                    android:textColor="@color/pf_white"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnLoginDriverMode"
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_marginStart="5dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_btn_muted"
+                    android:minWidth="0dp"
+                    android:text="سائق"
+                    android:textColor="@color/pf_charcoal"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
             <TextView
                 android:id="@+id/tvLoginAlert"
                 android:layout_width="match_parent"
@@ -79,50 +112,88 @@
                 android:textSize="12sp"
                 android:typeface="monospace" />
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="اسم المستخدم"
-                android:textColor="@color/pf_charcoal"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-
-            <EditText
-                android:id="@+id/etUsername"
+            <LinearLayout
+                android:id="@+id/layoutStaffCredentials"
                 android:layout_width="match_parent"
-                android:layout_height="46dp"
-                android:layout_marginTop="4dp"
-                android:background="@drawable/bg_input"
-                android:hint="worker أو attendant_tagamoa"
-                android:inputType="text"
-                android:paddingHorizontal="12dp"
-                android:textColor="@color/pf_charcoal"
-                android:textSize="14sp" />
-
-            <TextView
-                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="كلمة المرور"
-                android:textColor="@color/pf_charcoal"
-                android:textSize="12sp"
-                android:textStyle="bold" />
+                android:orientation="vertical">
 
-            <EditText
-                android:id="@+id/etPassword"
-                android:layout_width="match_parent"
-                android:layout_height="46dp"
-                android:layout_marginTop="4dp"
-                android:background="@drawable/bg_input"
-                android:hint="••••••••"
-                android:inputType="textPassword"
-                android:paddingHorizontal="12dp"
-                android:textColor="@color/pf_charcoal"
-                android:textSize="14sp" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="اسم المستخدم"
+                    android:textColor="@color/pf_charcoal"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <EditText
+                    android:id="@+id/etUsername"
+                    android:layout_width="match_parent"
+                    android:layout_height="46dp"
+                    android:layout_marginTop="4dp"
+                    android:background="@drawable/bg_input"
+                    android:hint="worker أو attendant_tagamoa"
+                    android:inputType="text"
+                    android:paddingHorizontal="12dp"
+                    android:textColor="@color/pf_charcoal"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="كلمة المرور"
+                    android:textColor="@color/pf_charcoal"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <EditText
+                    android:id="@+id/etPassword"
+                    android:layout_width="match_parent"
+                    android:layout_height="46dp"
+                    android:layout_marginTop="4dp"
+                    android:background="@drawable/bg_input"
+                    android:hint="••••••••"
+                    android:inputType="textPassword"
+                    android:paddingHorizontal="12dp"
+                    android:textColor="@color/pf_charcoal"
+                    android:textSize="14sp" />
+
+                <LinearLayout
+                    android:id="@+id/layoutMfa"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="رمز المصادقة الثنائية (6 أرقام)"
+                        android:textColor="@color/pf_charcoal"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <EditText
+                        android:id="@+id/etMfaCode"
+                        android:layout_width="match_parent"
+                        android:layout_height="46dp"
+                        android:layout_marginTop="4dp"
+                        android:background="@drawable/bg_input"
+                        android:gravity="center"
+                        android:hint="123456"
+                        android:inputType="number"
+                        android:maxLength="6"
+                        android:textColor="@color/pf_charcoal"
+                        android:textSize="15sp"
+                        android:typeface="monospace" />
+                </LinearLayout>
+            </LinearLayout>
 
             <LinearLayout
-                android:id="@+id/layoutMfa"
+                android:id="@+id/layoutDriverCredentials"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
@@ -132,23 +203,44 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="رمز المصادقة الثنائية (6 أرقام)"
+                    android:text="رقم السائق أو رقم الهاتف المسجل"
                     android:textColor="@color/pf_charcoal"
                     android:textSize="12sp"
                     android:textStyle="bold" />
 
                 <EditText
-                    android:id="@+id/etMfaCode"
+                    android:id="@+id/etDriverIdentifier"
                     android:layout_width="match_parent"
                     android:layout_height="46dp"
                     android:layout_marginTop="4dp"
                     android:background="@drawable/bg_input"
-                    android:gravity="center"
-                    android:hint="123456"
-                    android:inputType="number"
-                    android:maxLength="6"
+                    android:hint="رقم السائق أو 01xxxxxxxxx"
+                    android:inputType="phone"
+                    android:paddingHorizontal="12dp"
                     android:textColor="@color/pf_charcoal"
-                    android:textSize="15sp"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="كود PIN"
+                    android:textColor="@color/pf_charcoal"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <EditText
+                    android:id="@+id/etDriverPin"
+                    android:layout_width="match_parent"
+                    android:layout_height="46dp"
+                    android:layout_marginTop="4dp"
+                    android:background="@drawable/bg_input"
+                    android:hint="من 4 إلى 6 أرقام"
+                    android:inputType="numberPassword"
+                    android:maxLength="6"
+                    android:paddingHorizontal="12dp"
+                    android:textColor="@color/pf_charcoal"
+                    android:textSize="14sp"
                     android:typeface="monospace" />
             </LinearLayout>
 
@@ -163,38 +255,34 @@
                 android:textSize="14sp"
                 android:textStyle="bold" />
 
-            <Button
-                android:id="@+id/btnDemoFill"
+            <LinearLayout
+                android:id="@+id/layoutDemoButtons"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:background="@drawable/bg_btn_muted"
-                android:text="تعبئة حساب العامل التجريبي (worker)"
-                android:textColor="@color/pf_charcoal"
-                android:textSize="12sp"
-                android:textStyle="bold" />
+                android:orientation="vertical">
 
-            <Button
-                android:id="@+id/btnDemoCompanyFill"
-                android:layout_width="match_parent"
-                android:layout_height="42dp"
-                android:layout_marginTop="6dp"
-                android:background="@drawable/bg_btn_muted"
-                android:text="تعبئة حساب مسؤول الشركة التجريبي"
-                android:textColor="@color/pf_cobalt"
-                android:textSize="12sp"
-                android:textStyle="bold" />
+                <Button
+                    android:id="@+id/btnDemoFill"
+                    android:layout_width="match_parent"
+                    android:layout_height="42dp"
+                    android:background="@drawable/bg_btn_muted"
+                    android:text="تعبئة حساب العامل التجريبي (worker)"
+                    android:textColor="@color/pf_charcoal"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
 
-            <Button
-                android:id="@+id/btnDriverLogin"
-                android:layout_width="match_parent"
-                android:layout_height="42dp"
-                android:layout_marginTop="6dp"
-                android:background="@drawable/bg_btn_dark"
-                android:text="دخول السائق"
-                android:textColor="@color/pf_white"
-                android:textSize="12sp"
-                android:textStyle="bold" />
+                <Button
+                    android:id="@+id/btnDemoCompanyFill"
+                    android:layout_width="match_parent"
+                    android:layout_height="42dp"
+                    android:layout_marginTop="6dp"
+                    android:background="@drawable/bg_btn_muted"
+                    android:text="تعبئة حساب مسؤول الشركة التجريبي"
+                    android:textColor="@color/pf_cobalt"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
 
         </LinearLayout>
 

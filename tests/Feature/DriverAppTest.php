@@ -20,6 +20,8 @@ class DriverAppTest extends TestCase
         $this->seed(DatabaseSeeder::class);
 
         $driver = Driver::where('national_id', 'DEMO-001')->firstOrFail();
+        $driver->phone = '01143466685';
+        $driver->save();
         $vehicle = Vehicle::firstOrFail();
         $attendant = User::where('username', 'attendant_tagamoa')->firstOrFail();
 
@@ -52,7 +54,7 @@ class DriverAppTest extends TestCase
         }
 
         $token = $this->postJson('/api/v1/driver/login', [
-            'driver_id' => $driver->id,
+            'driver_identifier' => $driver->phone,
             'pin' => '1234',
         ])->assertOk()
             ->assertJsonPath('user.role', 'driver')
@@ -72,6 +74,28 @@ class DriverAppTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.0.transaction_code', 'DRIVER-OWN-TX')
             ->assertJsonPath('pagination.total', 1);
+    }
+
+    public function test_duplicate_driver_phone_requires_the_internal_driver_number(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $driver = Driver::where('national_id', 'DEMO-001')->firstOrFail();
+        $driver->phone = '01143466685';
+        $driver->save();
+
+        Driver::create([
+            'company_id' => $driver->company_id,
+            'name' => 'سائق آخر',
+            'phone' => $driver->phone,
+            'pin_hash' => Hash::make('5678'),
+            'status' => 'active',
+        ]);
+
+        $this->postJson('/api/v1/driver/login', [
+            'driver_identifier' => $driver->phone,
+            'pin' => '1234',
+        ])->assertStatus(409)
+            ->assertJsonPath('code', 'DRIVER_PHONE_NOT_UNIQUE');
     }
 
     public function test_driver_pin_is_locked_after_three_failed_login_attempts(): void

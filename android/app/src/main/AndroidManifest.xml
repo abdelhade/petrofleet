@@ -43,11 +43,6 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
-            android:name=".DriverLoginActivity"
-            android:exported="false"
-            android:windowSoftInputMode="adjustResize" />
-
-        <activity
             android:name=".DriverActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
