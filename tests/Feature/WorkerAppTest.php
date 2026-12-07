@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Models\Driver;
 use App\Models\User;
 use App\Models\Vehicle;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class WorkerAppTest extends TestCase
@@ -69,6 +71,7 @@ class WorkerAppTest extends TestCase
             'device_code' => 'POS-DEMO-001',
             'gps_lat' => 30.0131,
             'gps_lng' => 31.4328,
+            'gps_captured_at' => $this->gpsCapturedAt(),
         ])->assertOk()
             ->assertJsonPath('success', true)
             ->assertJsonPath('data.verification_method', 'nfc')
@@ -86,6 +89,9 @@ class WorkerAppTest extends TestCase
             'method' => 'qr',
             'qr_payload' => $vehicle->qrPayload(),
             'device_code' => 'POS-DEMO-001',
+            'gps_lat' => 30.0131,
+            'gps_lng' => 31.4328,
+            'gps_captured_at' => $this->gpsCapturedAt(),
         ])->assertOk()
             ->assertJsonPath('data.verification_method', 'qr')
             ->assertJsonPath('data.vehicle.id', $vehicle->id);
@@ -95,6 +101,9 @@ class WorkerAppTest extends TestCase
             'method' => 'manual',
             'plate_number' => 'طسر4821',
             'device_code' => 'POS-DEMO-001',
+            'gps_lat' => 30.0131,
+            'gps_lng' => 31.4328,
+            'gps_captured_at' => $this->gpsCapturedAt(),
         ])->assertOk()
             ->assertJsonPath('data.verification_method', 'manual')
             ->assertJsonPath('data.vehicle.id', $vehicle->id);
@@ -111,8 +120,10 @@ class WorkerAppTest extends TestCase
                 'driver_id' => $driverId,
                 'driver_pin' => '1234',
                 'verification_method' => $method,
+                'device_id' => 'UNAPPROVED-CLIENT-DEVICE',
                 'gps_lat' => 30.0131,
                 'gps_lng' => 31.4328,
+                'gps_captured_at' => $this->gpsCapturedAt(),
             ])->assertOk()
                 ->assertJsonPath('success', true)
                 ->assertJsonPath('transaction.verification_method', $method);
@@ -120,7 +131,208 @@ class WorkerAppTest extends TestCase
             $this->assertDatabaseHas('fuel_transactions', [
                 'idempotency_key' => "worker-app-{$method}-{$index}",
                 'verification_method' => $method,
+                'device_id' => 'POS-DEMO-001',
             ]);
+
+            if ($method === 'qr') {
+                $this->withToken($token)->postJson('/api/v1/fueling/confirm', [
+                    'idempotency_key' => 'worker-app-qr-0',
+                    'vehicle_id' => $vehicle->id,
+                    'fuel_type_id' => $vehicle->fuel_type_id,
+                    'liters' => 10,
+                    'driver_id' => $driverId,
+                    'driver_pin' => '1234',
+                    'verification_method' => 'qr',
+                ])->assertOk()
+                    ->assertJsonPath('is_idempotent_replay', true);
+
+                $this->withToken($token)->postJson('/api/v1/fueling/confirm', [
+                    'idempotency_key' => 'worker-app-qr-0',
+                    'vehicle_id' => $vehicle->id,
+                    'fuel_type_id' => $vehicle->fuel_type_id,
+                    'liters' => 11,
+                    'driver_id' => $driverId,
+                    'driver_pin' => '1234',
+                    'verification_method' => 'qr',
+                ])->assertStatus(409)
+                    ->assertJsonPath('code', 'IDEMPOTENCY_KEY_REUSED');
+            }
         }
+    }
+
+    public function test_fueling_requires_a_fresh_gps_fix_inside_the_station_geofence(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $token = $this->postJson('/api/v1/auth/login', [
+            'username' => 'worker',
+            'password' => 'worker123',
+        ])->assertOk()->json('token');
+
+        $vehicle = Vehicle::with('fuelType')->firstOrFail();
+        $driverId = $vehicle->whitelistedDrivers()->value('drivers.id');
+
+        $this->withToken($token)->postJson('/api/v1/worker/shift/start', [
+            'device_code' => 'POS-DEMO-001',
+            'opening_cash' => 0,
+        ])->assertOk();
+
+        $basePayload = [
+            'method' => 'manual',
+            'vehicle_id' => $vehicle->id,
+            'fuel_type_id' => $vehicle->fuel_type_id,
+            'liters' => 5,
+            'driver_id' => $driverId,
+            'driver_pin' => '1234',
+            'device_code' => 'POS-DEMO-001',
+            'idempotency_key' => 'gps-required-test',
+        ];
+
+        $this->withToken($token)->postJson('/api/v1/fueling/verify-vehicle', [
+            'method' => 'manual',
+            'vehicle_id' => $vehicle->id,
+            'device_code' => 'POS-DEMO-001',
+        ])->assertStatus(422)
+            ->assertJsonPath('code', 'GPS_LOCATION_REQUIRED');
+
+        $this->withToken($token)->postJson('/api/v1/fueling/verify-vehicle', [
+            'method' => 'manual',
+            'vehicle_id' => $vehicle->id,
+            'device_code' => 'POS-DEMO-001',
+            'gps_lat' => 30.0131,
+            'gps_lng' => 31.4328,
+            'gps_captured_at' => $this->gpsCapturedAt() - 120001,
+        ])->assertStatus(422)
+            ->assertJsonPath('code', 'GPS_LOCATION_STALE');
+
+        $outsideGps = [
+            'gps_lat' => 30.02,
+            'gps_lng' => 31.4328,
+            'gps_captured_at' => $this->gpsCapturedAt(),
+        ];
+        $this->withToken($token)->postJson('/api/v1/fueling/verify-vehicle', [
+            'method' => 'manual',
+            'vehicle_id' => $vehicle->id,
+            'device_code' => 'POS-DEMO-001',
+            ...$outsideGps,
+        ])->assertStatus(403)
+            ->assertJsonPath('code', 'GEOFENCE_OUTSIDE');
+
+        $this->withToken($token)->postJson('/api/v1/fueling/verify-vehicle', [
+            'method' => 'manual',
+            'vehicle_id' => $vehicle->id,
+            'device_code' => 'POS-DEMO-001',
+            'gps_lat' => 0,
+            'gps_lng' => 0,
+            'gps_captured_at' => $this->gpsCapturedAt(),
+        ])->assertStatus(403)
+            ->assertJsonPath('code', 'GEOFENCE_OUTSIDE');
+
+        $balanceBefore = $vehicle->company()->value('balance');
+        $this->withToken($token)->postJson('/api/v1/fueling/confirm', $basePayload)
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'GPS_LOCATION_REQUIRED');
+
+        $this->withToken($token)->postJson('/api/v1/fueling/confirm', [
+            ...$basePayload,
+            ...$outsideGps,
+        ])->assertStatus(403)
+            ->assertJsonPath('code', 'GEOFENCE_OUTSIDE');
+
+        $this->assertSame((string) $balanceBefore, (string) $vehicle->company()->value('balance'));
+        $this->assertDatabaseCount('fuel_transactions', 0);
+        $this->assertDatabaseHas('pos_rejections', [
+            'reason_code' => 'GPS_LOCATION_REQUIRED',
+            'vehicle_id' => $vehicle->id,
+        ]);
+        $this->assertDatabaseHas('pos_rejections', [
+            'reason_code' => 'GEOFENCE_OUTSIDE',
+            'vehicle_id' => $vehicle->id,
+        ]);
+    }
+
+    public function test_final_confirmation_rechecks_driver_assignment_and_vehicle_quota(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $token = $this->postJson('/api/v1/auth/login', [
+            'username' => 'worker',
+            'password' => 'worker123',
+        ])->assertOk()->json('token');
+
+        $vehicle = Vehicle::with('fuelType')->firstOrFail();
+        $assignedDriver = $vehicle->whitelistedDrivers()->firstOrFail();
+        $unassignedDriver = Driver::create([
+            'company_id' => $vehicle->company_id,
+            'name' => 'سائق غير معين',
+            'national_id' => 'TEST-UNASSIGNED',
+            'phone' => null,
+            'pin_hash' => Hash::make('1234'),
+            'failed_attempts' => 0,
+            'locked_until' => null,
+            'status' => 'active',
+        ]);
+        $vehicle->daily_limit_liters = 5;
+        $vehicle->save();
+
+        $this->withToken($token)->postJson('/api/v1/worker/shift/start', [
+            'device_code' => 'POS-DEMO-001',
+            'opening_cash' => 0,
+        ])->assertOk();
+
+        $gps = [
+            'gps_lat' => 30.0131,
+            'gps_lng' => 31.4328,
+            'gps_captured_at' => $this->gpsCapturedAt(),
+        ];
+        $this->withToken($token)->postJson('/api/v1/fueling/verify-vehicle', [
+            'method' => 'manual',
+            'vehicle_id' => $vehicle->id,
+            'device_code' => 'POS-DEMO-001',
+            ...$gps,
+        ])->assertOk()
+            ->assertJsonCount(1, 'data.eligible_drivers')
+            ->assertJsonPath('data.eligible_drivers.0.id', $assignedDriver->id);
+
+        $payload = [
+            'vehicle_id' => $vehicle->id,
+            'fuel_type_id' => $vehicle->fuel_type_id,
+            'liters' => 6,
+            'driver_pin' => '1234',
+            'verification_method' => 'manual',
+            ...$gps,
+        ];
+
+        $this->withToken($token)->postJson('/api/v1/fueling/confirm', [
+            ...$payload,
+            'idempotency_key' => 'unassigned-driver-test',
+            'driver_id' => $unassignedDriver->id,
+        ])->assertStatus(403)
+            ->assertJsonPath('code', 'DRIVER_NOT_ASSIGNED');
+
+        $this->withToken($token)->postJson('/api/v1/fueling/confirm', [
+            ...$payload,
+            'idempotency_key' => 'daily-limit-test',
+            'liters' => 6,
+            'driver_id' => $assignedDriver->id,
+        ])->assertStatus(403)
+            ->assertJsonPath('code', 'DAILY_LIMIT_EXCEEDED');
+
+        $this->assertDatabaseCount('fuel_transactions', 0);
+        $this->assertDatabaseHas('pos_rejections', [
+            'reason_code' => 'DRIVER_NOT_ASSIGNED',
+            'vehicle_id' => $vehicle->id,
+            'driver_id' => $unassignedDriver->id,
+        ]);
+        $this->assertDatabaseHas('pos_rejections', [
+            'reason_code' => 'DAILY_LIMIT_EXCEEDED',
+            'vehicle_id' => $vehicle->id,
+            'driver_id' => $assignedDriver->id,
+        ]);
+    }
+
+    private function gpsCapturedAt(): int
+    {
+        return (int) floor(microtime(true) * 1000);
     }
 }

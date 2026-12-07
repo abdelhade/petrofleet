@@ -122,10 +122,10 @@
       <div class="bg-white border border-neutral-200 px-3.5 py-2.5 rounded-2xl flex items-center justify-between gap-2 text-xs">
         <div class="flex items-center gap-2 min-w-0">
           <i data-lucide="map-pin" class="w-4 h-4 text-[#0047AB] flex-shrink-0"></i>
-          <span id="wa-gps-text" class="text-[11px] text-neutral-600 font-mono truncate">تحديد الموقع الجغرافي...</span>
+          <span id="wa-gps-text" class="text-[11px] text-neutral-600 font-mono truncate">الموقع غير متاح</span>
         </div>
         <div class="flex items-center gap-1.5 flex-shrink-0">
-          <span id="wa-geo-badge" class="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">GPS جاهز</span>
+          <span id="wa-geo-badge" class="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">GPS مطلوب</span>
           <button type="button" onclick="refreshWorkerLocation()" title="تحديث الموقع" class="p-1 rounded-lg hover:bg-neutral-100 text-neutral-500">
             <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
           </button>

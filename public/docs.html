@@ -75,10 +75,10 @@ sequenceDiagram
     participant API as Laravel API
     participant DB as MySQL (ACID)
     POS->>API: POST /api/v1/fueling/verify-tag
-    API->>DB: فحص الشريحة + الرصيد + الحصة + GPS
-    API-->>POS: قفل نوع الوقود + أقصى لترات
+    API->>DB: فحص الشريحة + السائق المعيّن + الحصة + GPS حديث داخل النطاق
+    API-->>POS: نوع الوقود + أقصى لترات + السائقون المعيّنون
     POS->>API: POST /api/v1/fueling/confirm (PIN + Idempotency)
-    API->>DB: SELECT ... FOR UPDATE & خصم الرصيد
+    API->>DB: إعادة التحقق + أقفال المركبة/السائق/الشركة + الخصم الذري
     API-->>POS: تأكيد وإيصال
         </pre>
       </div>
@@ -140,7 +140,8 @@ sequenceDiagram
           <span class="font-mono font-bold text-neutral-900">POST /api/v1/fueling/verify-tag</span>
           <span class="px-2 py-0.5 rounded bg-blue-50 text-[#0047AB] border border-blue-200 font-bold text-[10px]">NFC & Quota Check</span>
         </div>
-        <pre class="bg-neutral-50 border border-neutral-200 p-3 rounded-xl font-mono text-[11px] text-neutral-800 overflow-x-auto">{ "tag_uid": "NFC-424-DNA-001", "gps_lat": 30.0131, "gps_lng": 31.4328 }</pre>
+        <pre class="bg-neutral-50 border border-neutral-200 p-3 rounded-xl font-mono text-[11px] text-neutral-800 overflow-x-auto">{ tag_uid: "NFC-424-DNA-001", gps_lat: position.coords.latitude, gps_lng: position.coords.longitude, gps_captured_at: position.timestamp }</pre>
+        <p class="text-neutral-500">الموقع مطلوب وحديث (خلال دقيقتين)، ويُرفض الطلب عند غيابه أو الخروج من نطاق المحطة. يجب أن يكون السائق معينًا للمركبة.</p>
       </div>
 
       <div id="ep-confirm" class="bg-white border border-neutral-200 rounded-2xl p-4 space-y-2 text-xs">
@@ -148,7 +149,8 @@ sequenceDiagram
           <span class="font-mono font-bold text-neutral-900">POST /api/v1/fueling/confirm</span>
           <span class="px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 font-bold text-[10px]">ACID Commit</span>
         </div>
-        <pre class="bg-neutral-50 border border-neutral-200 p-3 rounded-xl font-mono text-[11px] text-neutral-800 overflow-x-auto">{ "idempotency_key": "uuid", "vehicle_id": 1, "fuel_type_id": 4, "liters": 40, "driver_id": 1, "driver_pin": "1234" }</pre>
+        <pre class="bg-neutral-50 border border-neutral-200 p-3 rounded-xl font-mono text-[11px] text-neutral-800 overflow-x-auto">{ idempotency_key: "uuid", vehicle_id: 1, fuel_type_id: 4, liters: 40, driver_id: 1, driver_pin: "1234", gps_lat: position.coords.latitude, gps_lng: position.coords.longitude, gps_captured_at: position.timestamp }</pre>
+        <p class="text-neutral-500">تُعاد فحوص الحالة والربط والسياسات والحصص داخل معاملة الخصم. أعد استخدام المفتاح نفسه عند إعادة محاولة الطلب ذاته؛ إعادة استخدامه لبيانات مختلفة تُرفض.</p>
       </div>
     </section>
 

@@ -12,7 +12,8 @@ const waState = {
   mode: 'nfc',
   verified: null,
   pin: '',
-  gps: { lat: null, lng: null, live: false },
+  gps: { lat: null, lng: null, capturedAt: null, live: false },
+  pendingConfirmation: null,
   qrScanner: null,
   qrRunning: false,
   nfcAbort: null,
@@ -25,6 +26,22 @@ const METHOD_LABELS = {
   qr: 'رمز QR',
   manual: 'إدخال يدوي',
 };
+
+function getPendingWorkerConfirmation(fingerprint) {
+  const savedFingerprint = sessionStorage.getItem('petrofleet_worker_confirmation_fingerprint');
+  const savedKey = sessionStorage.getItem('petrofleet_worker_confirmation_key');
+  if (savedFingerprint === fingerprint && savedKey) {
+    return { fingerprint, key: savedKey };
+  }
+
+  const generated = window.crypto?.randomUUID
+    ? window.crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+  const pending = { fingerprint, key: `wa-${generated}` };
+  sessionStorage.setItem('petrofleet_worker_confirmation_fingerprint', fingerprint);
+  sessionStorage.setItem('petrofleet_worker_confirmation_key', pending.key);
+  return pending;
+}
 
 document.addEventListener('DOMContentLoaded', () => {
   if (window.lucide) window.lucide.createIcons();
@@ -237,34 +254,46 @@ async function submitWorkerEndShift(e) {
 // GPS / GEOFENCE
 // ----------------------------------------------------
 function refreshWorkerLocation() {
-  const fallbackLat = parseFloat(waState.user?.station?.latitude) || 30.0131;
-  const fallbackLng = parseFloat(waState.user?.station?.longitude) || 31.4328;
-
-  const applyFallback = () => {
-    waState.gps = { lat: fallbackLat, lng: fallbackLng, live: false };
-    document.getElementById('wa-gps-text').textContent = `${fallbackLat.toFixed(5)}, ${fallbackLng.toFixed(5)} (موقع المحطة)`;
+  return new Promise((resolve) => {
     const badge = document.getElementById('wa-geo-badge');
-    badge.textContent = 'داخل النطاق ✓';
-    badge.className = 'px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold';
-  };
+    waState.gps = { lat: null, lng: null, capturedAt: null, live: false };
+    document.getElementById('wa-gps-text').textContent = 'الموقع غير متاح';
+    badge.textContent = 'GPS مطلوب';
+    badge.className = 'px-2 py-0.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold';
 
-  if (!navigator.geolocation) {
-    applyFallback();
-    return;
-  }
+    if (!navigator.geolocation) {
+      resolve(null);
+      return;
+    }
 
-  navigator.geolocation.getCurrentPosition(
-    (pos) => {
-      waState.gps = {
-        lat: Number(pos.coords.latitude.toFixed(6)),
-        lng: Number(pos.coords.longitude.toFixed(6)),
-        live: true,
-      };
-      document.getElementById('wa-gps-text').textContent = `${waState.gps.lat}, ${waState.gps.lng} (GPS مباشر)`;
-    },
-    () => applyFallback(),
-    { enableHighAccuracy: true, timeout: 4000, maximumAge: 30000 }
-  );
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const capturedAt = Number(pos.timestamp);
+        const age = Date.now() - capturedAt;
+        if (!Number.isFinite(capturedAt) || age < -5000 || age > 120000) {
+          document.getElementById('wa-gps-text').textContent = 'الموقع قديم، حدّث GPS';
+          resolve(null);
+          return;
+        }
+
+        waState.gps = {
+          lat: Number(pos.coords.latitude.toFixed(6)),
+          lng: Number(pos.coords.longitude.toFixed(6)),
+          capturedAt,
+          live: true,
+        };
+        document.getElementById('wa-gps-text').textContent = `${waState.gps.lat}, ${waState.gps.lng} (GPS مباشر)`;
+        badge.textContent = 'تم تحديد الموقع';
+        badge.className = 'px-2 py-0.5 rounded-lg bg-neutral-50 text-neutral-700 border border-neutral-200 text-[10px] font-bold';
+        resolve(waState.gps);
+      },
+      () => {
+        document.getElementById('wa-gps-text').textContent = 'تعذر الحصول على GPS';
+        resolve(null);
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    );
+  });
 }
 
 function updateGeofenceBadge(geo) {
@@ -281,8 +310,8 @@ function updateGeofenceBadge(geo) {
     badge.className = 'px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold';
   } else {
     badge.textContent = 'خارج النطاق ⚠️';
-    badge.className = 'px-2 py-0.5 rounded-lg bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-bold';
-    if (geo.warning) showWorkerAlert(geo.warning, 'warning');
+    badge.className = 'px-2 py-0.5 rounded-lg bg-red-50 text-red-700 border border-red-200 text-[10px] font-bold';
+    if (geo.warning) showWorkerAlert(geo.warning, 'error');
   }
 }
 
@@ -550,23 +579,38 @@ function verifyVehicleById(vehicleId) {
 async function verifyVehicleRequest(payload) {
   hideWorkerAlert();
 
-  if (!waState.gps.lat || !waState.gps.lng) {
-    refreshWorkerLocation();
+  let gps;
+  try {
+    gps = await refreshWorkerLocation();
+  } catch {
+    showWorkerAlert('تعذر تحديد الموقع؛ تحقق من صلاحية GPS وحاول مرة أخرى');
+    return;
+  }
+  if (!gps) {
+    showWorkerAlert('يلزم السماح بالموقع وتحديث GPS قبل التحقق من السيارة');
+    return;
   }
 
   const deviceCode = waState.shift?.device?.device_code || undefined;
   const body = {
     ...payload,
     device_code: deviceCode,
-    gps_lat: waState.gps.lat,
-    gps_lng: waState.gps.lng,
+    gps_lat: gps.lat,
+    gps_lng: gps.lng,
+    gps_captured_at: gps.capturedAt,
     station_id: waState.user?.station_id,
   };
 
-  const res = await waFetch(`${API_BASE}/fueling/verify-vehicle`, {
-    method: 'POST',
-    body: JSON.stringify(body),
-  });
+  let res;
+  try {
+    res = await waFetch(`${API_BASE}/fueling/verify-vehicle`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  } catch {
+    showWorkerAlert('تعذر الاتصال بالخادم للتحقق من السيارة');
+    return;
+  }
 
   if (!res.success) {
     showWorkerAlert(res.message || 'تعذر التحقق من السيارة');
@@ -677,26 +721,54 @@ async function submitWorkerConfirm() {
 
   const btn = document.getElementById('wa-btn-confirm');
   btn.disabled = true;
+  let gps;
+  try {
+    gps = await refreshWorkerLocation();
+  } catch {
+    btn.disabled = false;
+    showWorkerAlert('تعذر تحديد الموقع؛ تحقق من صلاحية GPS وحاول مرة أخرى');
+    return;
+  }
+  if (!gps) {
+    btn.disabled = false;
+    showWorkerAlert('يلزم تحديث GPS داخل المحطة قبل تأكيد التموين');
+    return;
+  }
 
-  const idempotencyKey = `wa-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
-
-  const res = await waFetch(`${API_BASE}/fueling/confirm`, {
-    method: 'POST',
-    body: JSON.stringify({
-      idempotency_key: idempotencyKey,
-      vehicle_id: waState.verified.vehicle.id,
-      fuel_type_id: waState.verified.fuel_type.id,
-      liters,
-      driver_id: driverId,
-      driver_pin: driverPin,
-      verification_method: waState.verified.verification_method || waState.mode,
-      gps_lat: waState.gps.lat,
-      gps_lng: waState.gps.lng,
-      device_id: waState.shift?.device?.device_code || 'WORKER-MOBILE-APP',
-    }),
+  const confirmation = {
+    vehicle_id: waState.verified.vehicle.id,
+    fuel_type_id: waState.verified.fuel_type.id,
+    liters,
+    driver_id: driverId,
+    verification_method: waState.verified.verification_method || waState.mode,
+  };
+  const fingerprint = JSON.stringify({
+    user_id: waState.user?.id,
+    station_id: waState.user?.station_id,
+    ...confirmation,
   });
 
-  btn.disabled = false;
+  let res;
+  try {
+    waState.pendingConfirmation = getPendingWorkerConfirmation(fingerprint);
+    res = await waFetch(`${API_BASE}/fueling/confirm`, {
+      method: 'POST',
+      body: JSON.stringify({
+        idempotency_key: waState.pendingConfirmation.key,
+        ...confirmation,
+        driver_pin: driverPin,
+        gps_lat: gps.lat,
+        gps_lng: gps.lng,
+        gps_captured_at: gps.capturedAt,
+        device_id: waState.shift?.device?.device_code || 'WORKER-MOBILE-APP',
+      }),
+    });
+  } catch {
+    showWorkerAlert('تعذر الاتصال بالخادم؛ أعد المحاولة دون بدء عملية جديدة');
+    return;
+  } finally {
+    btn.disabled = false;
+  }
 
   if (!res.success) {
     waClearPin();
@@ -704,6 +776,9 @@ async function submitWorkerConfirm() {
     return;
   }
 
+  waState.pendingConfirmation = null;
+  sessionStorage.removeItem('petrofleet_worker_confirmation_fingerprint');
+  sessionStorage.removeItem('petrofleet_worker_confirmation_key');
   showReceiptModal(res.transaction);
   refreshShiftSummary();
 }

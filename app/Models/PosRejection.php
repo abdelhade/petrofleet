@@ -31,7 +31,7 @@ class PosRejection extends Model
     ): self {
         return self::create([
             'worker_id' => $request->user()?->id,
-            'station_id' => $request->user()?->station_id,
+            'station_id' => $context['station_id'] ?? $request->user()?->station_id,
             'shift_id' => $context['shift_id'] ?? null,
             'verification_method' => $context['verification_method'] ?? null,
             'reason_code' => $code,

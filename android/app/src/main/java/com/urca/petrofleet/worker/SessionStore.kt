@@ -2,6 +2,7 @@ package com.urca.petrofleet.worker
 
 import android.content.Context
 import org.json.JSONObject
+import java.util.UUID
 
 class SessionStore(context: Context) {
     private val prefs = context.getSharedPreferences("petrofleet_worker_prefs", Context.MODE_PRIVATE)
@@ -27,6 +28,28 @@ class SessionStore(context: Context) {
         set(value) {
             prefs.edit().putString("user_json", value?.toString()).apply()
         }
+
+    fun fuelingIdempotencyKey(fingerprint: String): String = synchronized(prefs) {
+        val savedFingerprint = prefs.getString("pending_fueling_fingerprint", null)
+        val savedKey = prefs.getString("pending_fueling_key", null)
+        if (savedFingerprint == fingerprint && !savedKey.isNullOrBlank()) {
+            return@synchronized savedKey
+        }
+
+        val key = "and-${UUID.randomUUID()}"
+        prefs.edit()
+            .putString("pending_fueling_fingerprint", fingerprint)
+            .putString("pending_fueling_key", key)
+            .apply()
+        key
+    }
+
+    fun clearPendingFueling() {
+        prefs.edit()
+            .remove("pending_fueling_fingerprint")
+            .remove("pending_fueling_key")
+            .apply()
+    }
 
     fun clearAuth() {
         prefs.edit().remove("token").remove("user_json").apply()
