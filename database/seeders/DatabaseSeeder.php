@@ -6,11 +6,11 @@ use App\Models\Company;
 use App\Models\Driver;
 use App\Models\FuelType;
 use App\Models\NfcTag;
+use App\Models\PosDevice;
 use App\Models\Station;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\VehiclePolicy;
-use App\Models\PosDevice;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
@@ -38,8 +38,8 @@ class DatabaseSeeder extends Seeder
             ['code' => 'PETROMIN-AJA'],
             [
                 'name' => 'محطة بترومين أجا',
-                'latitude' => 30.0131,
-                'longitude' => 31.4328,
+                'latitude' => 30.96068,
+                'longitude' => 31.24435,
                 'geofence_radius_meters' => 200,
                 'city' => 'أجا',
                 'address' => 'محطة بترومين أجا',
