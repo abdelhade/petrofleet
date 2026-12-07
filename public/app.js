@@ -10,6 +10,8 @@ let currentUser = null;
 let socket = null;
 let unreadNotificationsCount = 0;
 let verifiedPosData = null; // Stored payload from /verify-tag
+let posGps = { lat: null, lng: null, capturedAt: null };
+let pendingPosConfirmation = null;
 
 // ----------------------------------------------------
 // INITIALIZATION & REAL-TIME SOCKET
@@ -1221,7 +1223,68 @@ function initAttendantPos() {
   authFetch(`${API_BASE}/worker/shift`).then((res) => {
     posActiveShift = res?.success ? res.data : null;
   }).catch(() => {});
+  refreshPosLocation();
   resetPosScanner();
+}
+
+function refreshPosLocation() {
+  const coords = document.getElementById('pos-gps-coords');
+  const badge = document.getElementById('pos-geofence-badge');
+  posGps = { lat: null, lng: null, capturedAt: null };
+  coords.textContent = 'جارٍ تحديد الموقع...';
+  badge.textContent = 'GPS مطلوب';
+  badge.className = 'px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold';
+
+  return new Promise((resolve) => {
+    if (!navigator.geolocation) {
+      coords.textContent = 'GPS غير مدعوم';
+      resolve(null);
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const capturedAt = Number(position.timestamp);
+        const age = Date.now() - capturedAt;
+        if (!Number.isFinite(capturedAt) || age < -5000 || age > 120000) {
+          coords.textContent = 'الموقع قديم، حدّث GPS';
+          resolve(null);
+          return;
+        }
+
+        posGps = {
+          lat: Number(position.coords.latitude.toFixed(6)),
+          lng: Number(position.coords.longitude.toFixed(6)),
+          capturedAt,
+        };
+        coords.textContent = `${posGps.lat}, ${posGps.lng} (GPS مباشر)`;
+        badge.textContent = 'تم تحديد الموقع';
+        badge.className = 'px-2 py-0.5 rounded bg-neutral-50 text-neutral-700 border border-neutral-200 text-[10px] font-bold';
+        resolve(posGps);
+      },
+      () => {
+        coords.textContent = 'تعذر الحصول على GPS';
+        resolve(null);
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    );
+  });
+}
+
+function getPendingPosConfirmation(fingerprint) {
+  const savedFingerprint = sessionStorage.getItem('petrofleet_pos_confirmation_fingerprint');
+  const savedKey = sessionStorage.getItem('petrofleet_pos_confirmation_key');
+  if (savedFingerprint === fingerprint && savedKey) {
+    return { fingerprint, key: savedKey };
+  }
+
+  const generated = window.crypto?.randomUUID
+    ? window.crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+  const pending = { fingerprint, key: `pos-${generated}` };
+  sessionStorage.setItem('petrofleet_pos_confirmation_fingerprint', fingerprint);
+  sessionStorage.setItem('petrofleet_pos_confirmation_key', pending.key);
+  return pending;
 }
 
 function switchPosMode(mode) {
@@ -1257,12 +1320,20 @@ async function executePosNfcScan() {
   btn.innerHTML = '<span class="animate-spin inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full"></span> جاري التحقق من السيرفر...';
 
   try {
-    const simulatedGps = { lat: 30.01318, lng: 31.43288 };
+    const gps = await refreshPosLocation();
+    if (!gps) {
+      btn.disabled = false;
+      btn.innerHTML = '<i data-lucide="scan" class="w-4 h-4"></i> التحقق من السيارة';
+      alert('يلزم السماح بالموقع وتحديث GPS قبل التحقق من السيارة');
+      return;
+    }
+
     const payload = {
       method: posIdentifyMode,
       device_code: posActiveShift?.device?.device_code || undefined,
-      gps_lat: simulatedGps.lat,
-      gps_lng: simulatedGps.lng,
+      gps_lat: gps.lat,
+      gps_lng: gps.lng,
+      gps_captured_at: gps.capturedAt,
       station_id: currentUser.station_id
     };
 
@@ -1310,14 +1381,14 @@ async function executePosNfcScan() {
     const geo = verifiedPosData.geofence;
     const badge = document.getElementById('pos-geofence-badge');
     const coords = document.getElementById('pos-gps-coords');
-    coords.textContent = `${simulatedGps.lat}, ${simulatedGps.lng} (المسافة: ${Math.round(geo.distance_meters)}م)`;
+    coords.textContent = `${gps.lat}, ${gps.lng} (المسافة: ${Math.round(geo.distance_meters)}م)`;
 
     if (geo.is_within_geofence) {
       badge.textContent = 'داخل النطاق ✓';
       badge.className = 'px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold';
     } else {
       badge.textContent = 'خارج النطاق ⚠️';
-      badge.className = 'px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-bold';
+      badge.className = 'px-2 py-0.5 rounded bg-red-50 text-red-700 border border-red-200 text-[10px] font-bold';
     }
 
     // Switch view to fueling input step
@@ -1379,8 +1450,8 @@ async function executePosFuelingConfirm() {
   const driverId = document.getElementById('pos-select-driver').value;
   const driverPin = posPinBuffer;
 
-  if (!liters || liters <= 0) {
-    alert('يرجى إدخال عدد لترات صحيح');
+  if (!liters || liters < 0.5) {
+    alert('يرجى إدخال كمية صحيحة (0.5 لتر على الأقل)');
     return;
   }
 
@@ -1398,23 +1469,39 @@ async function executePosFuelingConfirm() {
   btn.disabled = true;
   btn.innerHTML = '<span class="animate-spin inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full"></span> جاري اعتماد العملية وقفل الرصيد...';
 
-  // Generate unique Idempotency Key (UUID v4)
-  const idempotencyKey = 'pos-' + Date.now() + '-' + Math.random().toString(36).substring(2, 9);
-
   try {
+    const gps = await refreshPosLocation();
+    if (!gps) {
+      btn.disabled = false;
+      btn.innerHTML = '<i data-lucide="check-check" class="w-5 h-5"></i> تأكيد التموين وخصم الرصيد لحظياً';
+      alert('يلزم تحديث GPS داخل المحطة قبل تأكيد التموين');
+      return;
+    }
+
+    const confirmation = {
+      vehicle_id: verifiedPosData.vehicle.id,
+      fuel_type_id: verifiedPosData.fuel_type.id,
+      liters,
+      driver_id: driverId,
+      verification_method: verifiedPosData.verification_method || posIdentifyMode,
+    };
+    const fingerprint = JSON.stringify({
+      user_id: currentUser?.id,
+      station_id: currentUser?.station_id,
+      ...confirmation,
+    });
+    pendingPosConfirmation = getPendingPosConfirmation(fingerprint);
+
     const res = await authFetch(`${API_BASE}/fueling/confirm`, {
       method: 'POST',
       body: JSON.stringify({
-        idempotency_key: idempotencyKey,
-        vehicle_id: verifiedPosData.vehicle.id,
-        fuel_type_id: verifiedPosData.fuel_type.id,
-        liters: liters,
-        driver_id: driverId,
+        idempotency_key: pendingPosConfirmation.key,
+        ...confirmation,
         driver_pin: driverPin,
-        gps_lat: 30.01318,
-        gps_lng: 31.43288,
+        gps_lat: gps.lat,
+        gps_lng: gps.lng,
+        gps_captured_at: gps.capturedAt,
         device_id: posActiveShift?.device?.device_code || 'SUNMI-V2-POS-01',
-        verification_method: verifiedPosData.verification_method || posIdentifyMode
       })
     });
 
@@ -1426,6 +1513,10 @@ async function executePosFuelingConfirm() {
       posClearPin();
       return;
     }
+
+    pendingPosConfirmation = null;
+    sessionStorage.removeItem('petrofleet_pos_confirmation_fingerprint');
+    sessionStorage.removeItem('petrofleet_pos_confirmation_key');
 
     // Success! Show Thermal Receipt
     const tx = res.transaction;

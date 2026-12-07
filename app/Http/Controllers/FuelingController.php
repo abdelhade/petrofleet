@@ -10,6 +10,7 @@ use App\Models\NfcTag;
 use App\Models\PosDevice;
 use App\Models\PosRejection;
 use App\Models\Station;
+use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\WorkerShift;
 use App\Services\HaversineService;
@@ -54,7 +55,7 @@ class FuelingController extends Controller
         ]);
 
         $method = $this->inferVerificationMethod($request);
-        if (!$method) {
+        if (! $method) {
             return response()->json([
                 'success' => false,
                 'code' => 'IDENTIFICATION_REQUIRED',
@@ -99,7 +100,7 @@ class FuelingController extends Controller
 
         $vehicles = Vehicle::with(['company', 'fuelType', 'nfcTag'])
             ->where('status', 'active')
-            ->whereHas('company', fn($q) => $q->where('status', 'active'))
+            ->whereHas('company', fn ($q) => $q->where('status', 'active'))
             ->orderBy('plate_number')
             ->get()
             ->filter(function (Vehicle $vehicle) use ($query, $normalizedQuery) {
@@ -120,7 +121,7 @@ class FuelingController extends Controller
             })
             ->take(15)
             ->values()
-            ->map(fn(Vehicle $vehicle) => [
+            ->map(fn (Vehicle $vehicle) => [
                 'id' => $vehicle->id,
                 'plate_number' => $vehicle->plate_number,
                 'model' => $vehicle->model,
@@ -142,44 +143,42 @@ class FuelingController extends Controller
     public function confirm(Request $request)
     {
         $request->validate([
-            'idempotency_key' => 'required|string',
+            'idempotency_key' => 'required|string|max:100',
             'vehicle_id' => 'required|exists:vehicles,id',
             'fuel_type_id' => 'required|exists:fuel_types,id',
-            'liters' => 'required|numeric|min:0.5',
+            'liters' => 'required|numeric|decimal:0,2|min:0.5',
             'driver_id' => 'required|exists:drivers,id',
             'driver_pin' => 'required|string',
             'verification_method' => 'nullable|in:nfc,qr,manual',
         ]);
 
-        $verificationMethod = $request->input('verification_method', 'nfc');
+        $verificationMethod = $request->input('verification_method') ?: 'nfc';
         $idempotencyKey = trim($request->idempotency_key);
+        if ($idempotencyKey === '') {
+            return response()->json([
+                'success' => false,
+                'code' => 'IDEMPOTENCY_KEY_REQUIRED',
+                'message' => 'مفتاح العملية مطلوب',
+            ], 422);
+        }
 
-        // 1. Check Idempotency Key Replay
+        $attendant = $request->user();
+        $stationId = (int) ($attendant->station_id ?? $request->input('station_id'));
+
         $existingTx = FuelTransaction::with(['company', 'station', 'vehicle', 'driver', 'fuelType'])
             ->where('idempotency_key', $idempotencyKey)
             ->first();
 
         if ($existingTx) {
-            return response()->json([
-                'success' => true,
-                'is_idempotent_replay' => true,
-                'message' => 'تم استرجاع نتيجة العملية المكتملة مسبقاً (Idempotent Cached Response)',
-                'transaction' => [
-                    'id' => $existingTx->id,
-                    'transaction_code' => $existingTx->transaction_code,
-                    'plate_number' => $existingTx->vehicle?->plate_number,
-                    'driver_name' => $existingTx->driver?->name,
-                    'fuel_name' => $existingTx->fuelType?->name,
-                    'liters' => $existingTx->liters,
-                    'total_amount' => $existingTx->total_amount,
-                    'verification_method' => $existingTx->verification_method ?? $verificationMethod,
-                    'status' => $existingTx->status,
-                ]
-            ]);
+            return $this->idempotencyReplayResponse(
+                $existingTx,
+                $request,
+                $attendant,
+                $stationId,
+                $verificationMethod
+            );
         }
 
-        $attendant = $request->user();
-        $stationId = $attendant->station_id ?? $request->input('station_id');
         $activeShift = null;
 
         if ($attendant->hasAnyRole(['attendant', 'worker'])) {
@@ -191,12 +190,13 @@ class FuelingController extends Controller
                 ->latest('started_at')
                 ->first();
 
-            if (!$activeShift) {
+            if (! $activeShift) {
                 PosRejection::record($request, 'SHIFT_NOT_ACTIVE', 'لا يوجد شيفت عامل نشط', [
                     'verification_method' => $verificationMethod,
                     'vehicle_id' => (int) $request->vehicle_id,
                     'driver_id' => (int) $request->driver_id,
                 ]);
+
                 return response()->json([
                     'success' => false,
                     'code' => 'SHIFT_NOT_ACTIVE',
@@ -204,8 +204,8 @@ class FuelingController extends Controller
                 ], 409);
             }
 
-            if (!$activeShift->device_id ||
-                !PosDevice::where('id', $activeShift->device_id)
+            if (! $activeShift->device_id ||
+                ! PosDevice::where('id', $activeShift->device_id)
                     ->where('station_id', $stationId)
                     ->where('status', 'active')
                     ->exists()) {
@@ -213,6 +213,7 @@ class FuelingController extends Controller
                     'shift_id' => $activeShift->id,
                     'verification_method' => $verificationMethod,
                 ]);
+
                 return response()->json([
                     'success' => false,
                     'code' => 'DEVICE_NOT_APPROVED',
@@ -228,59 +229,188 @@ class FuelingController extends Controller
                 ->first();
 
             if ($concurrentReplay) {
-                return response()->json([
-                    'success' => true,
-                    'is_idempotent_replay' => true,
-                    'message' => 'تم استرجاع نتيجة العملية المكتملة مسبقاً',
-                    'transaction' => [
-                        'id' => $concurrentReplay->id,
-                        'transaction_code' => $concurrentReplay->transaction_code,
-                        'plate_number' => $concurrentReplay->vehicle?->plate_number,
-                        'driver_name' => $concurrentReplay->driver?->name,
-                        'fuel_name' => $concurrentReplay->fuelType?->name,
-                        'liters' => $concurrentReplay->liters,
-                        'total_amount' => $concurrentReplay->total_amount,
-                        'verification_method' => $concurrentReplay->verification_method ?? $verificationMethod,
-                        'status' => $concurrentReplay->status,
-                    ],
-                ]);
+                return $this->idempotencyReplayResponse(
+                    $concurrentReplay,
+                    $request,
+                    $attendant,
+                    (int) $stationId,
+                    $verificationMethod
+                );
             }
 
-            $vehicle = Vehicle::with('fuelType')->where('id', $request->vehicle_id)->firstOrFail();
+            $transactionShift = $activeShift;
+            if ($attendant->hasAnyRole(['attendant', 'worker'])) {
+                $transactionShift = WorkerShift::with('device')
+                    ->where('worker_id', $attendant->id)
+                    ->where('station_id', $stationId)
+                    ->where('status', 'active')
+                    ->whereNull('ended_at')
+                    ->latest('started_at')
+                    ->lockForUpdate()
+                    ->first();
 
-            $policy = $vehicle->policy;
-            if ($policy && $policy->status === 'active') {
-                $allowedStations = $policy->allowed_stations ?? [];
-                if ($allowedStations !== [] && !in_array((int) $stationId, array_map('intval', $allowedStations), true)) {
+                if (! $transactionShift) {
+                    PosRejection::record($request, 'SHIFT_NOT_ACTIVE', 'لا يوجد شيفت عامل نشط', [
+                        'verification_method' => $verificationMethod,
+                        'vehicle_id' => (int) $request->vehicle_id,
+                        'driver_id' => (int) $request->driver_id,
+                    ]);
+
                     return response()->json([
                         'success' => false,
-                        'code' => 'STATION_NOT_ALLOWED',
-                        'message' => 'المركبة غير مخولة بالتموين من هذه المحطة'
+                        'code' => 'SHIFT_NOT_ACTIVE',
+                        'message' => 'انتهى الشيفت قبل تأكيد عملية التموين',
+                    ], 409);
+                }
+
+                $approvedDevice = $transactionShift->device_id
+                    ? PosDevice::where('id', $transactionShift->device_id)
+                        ->where('station_id', $stationId)
+                        ->where('status', 'active')
+                        ->lockForUpdate()
+                        ->first()
+                    : null;
+
+                if (! $approvedDevice) {
+                    PosRejection::record($request, 'DEVICE_NOT_APPROVED', 'الجهاز غير معتمد للشيفت', [
+                        'shift_id' => $transactionShift->id,
+                        'verification_method' => $verificationMethod,
+                    ]);
+
+                    return response()->json([
+                        'success' => false,
+                        'code' => 'DEVICE_NOT_APPROVED',
+                        'message' => 'الجهاز غير معتمد للشيفت أو المحطة',
                     ], 403);
                 }
+                $transactionShift->setRelation('device', $approvedDevice);
             }
 
-            // Fuel type match verification
+            $vehicle = Vehicle::whereKey($request->vehicle_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $vehicle->load(['fuelType', 'company', 'policy']);
+
+            $station = Station::whereKey($stationId)->lockForUpdate()->first();
+            if (! $station || $station->status !== 'active') {
+                return $this->rejectFuelingRequest(
+                    $request,
+                    'STATION_INACTIVE',
+                    'المحطة غير متاحة لتنفيذ التموين',
+                    403
+                );
+            }
+
+            $location = $this->resolveFuelingLocation($request, $station);
+            if ($location instanceof JsonResponse) {
+                return $location;
+            }
+
+            if ($vehicle->status !== 'active') {
+                return $this->rejectFuelingRequest($request, 'VEHICLE_INACTIVE', 'حساب السيارة موقوف حالياً', 403);
+            }
+
+            $company = Company::whereKey($vehicle->company_id)->lockForUpdate()->firstOrFail();
+            if ($company->status !== 'active') {
+                return $this->rejectFuelingRequest(
+                    $request,
+                    'COMPANY_INACTIVE',
+                    'حساب الشركة المالكة موقوف من قبل الإدارة',
+                    403
+                );
+            }
+
+            $driver = Driver::whereKey($request->driver_id)
+                ->where('company_id', $vehicle->company_id)
+                ->lockForUpdate()
+                ->first();
+            if (! $driver || $driver->status !== 'active') {
+                return $this->rejectFuelingRequest(
+                    $request,
+                    'DRIVER_NOT_ELIGIBLE',
+                    'السائق غير نشط أو غير تابع للشركة المالكة للمركبة',
+                    403
+                );
+            }
+
+            $isDriverAssigned = DB::table('driver_vehicle_whitelist')
+                ->where('driver_id', $driver->id)
+                ->where('vehicle_id', $vehicle->id)
+                ->lockForUpdate()
+                ->first() !== null;
+            if (! $isDriverAssigned) {
+                return $this->rejectFuelingRequest(
+                    $request,
+                    'DRIVER_NOT_ASSIGNED',
+                    'السائق غير معين لهذه المركبة',
+                    403
+                );
+            }
+
             if ((int) $request->fuel_type_id !== (int) $vehicle->fuel_type_id) {
-                return response()->json([
-                    'success' => false,
-                    'message' => "نوع الوقود المختار غير مطابق للنوع المعتمد للسيارة: {$vehicle->fuelType?->name}"
-                ], 400);
+                return $this->rejectFuelingRequest(
+                    $request,
+                    'FUEL_TYPE_MISMATCH',
+                    "نوع الوقود المختار غير مطابق للنوع المعتمد للسيارة: {$vehicle->fuelType?->name}",
+                    422
+                );
             }
 
-            // Driver PIN & Lockout Verification
-            $driver = Driver::where('id', $request->driver_id)->where('company_id', $vehicle->company_id)->firstOrFail();
+            $policyResponse = $this->validateVehiclePolicy($vehicle, $station);
+            if ($policyResponse) {
+                return $policyResponse;
+            }
+
+            $liters = (float) $request->liters;
+            if ($liters > (float) $vehicle->max_liters_per_tx) {
+                return $this->rejectFuelingRequest(
+                    $request,
+                    'TRANSACTION_LIMIT_EXCEEDED',
+                    "الكمية تتجاوز الحد الأقصى للعملية ({$vehicle->max_liters_per_tx} لتر)",
+                    403
+                );
+            }
+
+            $dailyConsumed = FuelTransaction::where('vehicle_id', $vehicle->id)
+                ->whereDate('created_at', today())
+                ->where('status', 'completed')
+                ->sum('liters');
+            $monthlyConsumed = FuelTransaction::where('vehicle_id', $vehicle->id)
+                ->whereMonth('created_at', now()->month)
+                ->whereYear('created_at', now()->year)
+                ->where('status', 'completed')
+                ->sum('liters');
+            $remainingDaily = max(0, (float) $vehicle->daily_limit_liters - (float) $dailyConsumed);
+            $remainingMonthly = max(0, (float) $vehicle->monthly_limit_liters - (float) $monthlyConsumed);
+
+            if ($liters > $remainingDaily) {
+                return $this->rejectFuelingRequest(
+                    $request,
+                    'DAILY_LIMIT_EXCEEDED',
+                    "الكمية تتجاوز المتبقي من الحصة اليومية ({$remainingDaily} لتر)",
+                    403
+                );
+            }
+            if ($liters > $remainingMonthly) {
+                return $this->rejectFuelingRequest(
+                    $request,
+                    'MONTHLY_LIMIT_EXCEEDED',
+                    "الكمية تتجاوز المتبقي من الحصة الشهرية ({$remainingMonthly} لتر)",
+                    403
+                );
+            }
 
             if ($driver->locked_until && $driver->locked_until > now()) {
                 $remMinutes = ceil(now()->diffInMinutes($driver->locked_until));
+
                 return response()->json([
                     'success' => false,
                     'code' => 'DRIVER_LOCKED_OUT',
-                    'message' => "حساب السائق مقفل مؤقتاً لتجاوز محاولات الـ PIN الخاطئة. يرجى المحاولة بعد {$remMinutes} دقيقة"
+                    'message' => "حساب السائق مقفل مؤقتاً لتجاوز محاولات الـ PIN الخاطئة. يرجى المحاولة بعد {$remMinutes} دقيقة",
                 ], 403);
             }
 
-            if (!password_verify((string) $request->driver_pin, $driver->pin_hash)) {
+            if (! password_verify((string) $request->driver_pin, $driver->pin_hash)) {
                 $newFailed = $driver->failed_attempts + 1;
                 if ($newFailed >= 3) {
                     $driver->failed_attempts = $newFailed;
@@ -290,7 +420,7 @@ class FuelingController extends Controller
                     return response()->json([
                         'success' => false,
                         'code' => 'DRIVER_LOCKED_OUT',
-                        'message' => 'تم قفل حساب السائق مؤقتاً لمدة 15 دقيقة بعد 3 محاولات خاطئة متتالية'
+                        'message' => 'تم قفل حساب السائق مؤقتاً لمدة 15 دقيقة بعد 3 محاولات خاطئة متتالية',
                     ], 403);
                 }
 
@@ -300,19 +430,14 @@ class FuelingController extends Controller
                 return response()->json([
                     'success' => false,
                     'code' => 'INVALID_PIN',
-                    'message' => 'كود السائق PIN غير صحيح! المحاولات المتبقية قبل القفل: ' . (3 - $newFailed)
+                    'message' => 'كود السائق PIN غير صحيح! المحاولات المتبقية قبل القفل: '.(3 - $newFailed),
                 ], 401);
             }
 
-            // Reset failed attempts on success
             $driver->failed_attempts = 0;
             $driver->locked_until = null;
             $driver->save();
 
-            // Atomic Row Lock on Company Balance
-            $company = Company::where('id', $vehicle->company_id)->lockForUpdate()->firstOrFail();
-
-            $liters = (float) $request->liters;
             $unitPrice = (float) $vehicle->fuelType->price_per_liter;
             $totalAmount = round($liters * $unitPrice, 2);
 
@@ -324,14 +449,14 @@ class FuelingController extends Controller
                 if ($newBalance < 0) {
                     return response()->json([
                         'success' => false,
-                        'message' => "رصيد الشركة الحالي ({$currentBalance} ج.م) لا يكفي لتغطية تكلفة الوقود ({$totalAmount} ج.م)"
+                        'message' => "رصيد الشركة الحالي ({$currentBalance} ج.م) لا يكفي لتغطية تكلفة الوقود ({$totalAmount} ج.م)",
                     ], 400);
                 }
             } else {
                 if ($newBalance < -$creditLimit) {
                     return response()->json([
                         'success' => false,
-                        'message' => "تتجاوز هذه العملية الحد الائتماني الأقصى للشركة ({$creditLimit} ج.م)"
+                        'message' => "تتجاوز هذه العملية الحد الائتماني الأقصى للشركة ({$creditLimit} ج.م)",
                     ], 400);
                 }
             }
@@ -340,23 +465,7 @@ class FuelingController extends Controller
             $company->balance = $newBalance;
             $company->save();
 
-            // Geofence check
-            $station = Station::find($stationId);
-            $gpsLat = $request->gps_lat ? (float) $request->gps_lat : null;
-            $gpsLng = $request->gps_lng ? (float) $request->gps_lng : null;
-            $distance = null;
-            $isFlagged = false;
-            $flagReason = null;
-
-            if ($gpsLat && $gpsLng && $station) {
-                $distance = HaversineService::distanceMeters($gpsLat, $gpsLng, (float) $station->latitude, (float) $station->longitude);
-                if ($distance > ($station->geofence_radius_meters ?? 200)) {
-                    $isFlagged = true;
-                    $flagReason = "Geofence Breach: المسافة بين العامل والمحطة ({$distance}م) تجاوزت المسموح ({$station->geofence_radius_meters}م)";
-                }
-            }
-
-            $txCode = 'TX-' . date('Ymd') . '-' . rand(1000, 9999);
+            $txCode = 'TX-'.date('Ymd').'-'.rand(1000, 9999);
 
             $transaction = FuelTransaction::create([
                 'transaction_code' => $txCode,
@@ -370,12 +479,14 @@ class FuelingController extends Controller
                 'liters' => $liters,
                 'unit_price' => $unitPrice,
                 'total_amount' => $totalAmount,
-                'gps_lat' => $gpsLat,
-                'gps_lng' => $gpsLng,
-                'distance_to_station_meters' => $distance,
-                'is_flagged' => $isFlagged,
-                'flag_reason' => $flagReason,
-                'device_id' => $request->device_id ?? $activeShift?->device?->device_code ?? 'TERMINAL-POS-V2',
+                'gps_lat' => $location['latitude'],
+                'gps_lng' => $location['longitude'],
+                'distance_to_station_meters' => $location['distance_meters'],
+                'is_flagged' => false,
+                'flag_reason' => null,
+                'device_id' => $transactionShift?->device?->device_code
+                    ?? $request->input('device_id')
+                    ?? 'TERMINAL-POS-V2',
                 'verification_method' => $verificationMethod,
                 'status' => 'completed',
                 'currency' => 'EGP',
@@ -386,7 +497,7 @@ class FuelingController extends Controller
             LedgerEntry::create([
                 'company_id' => $company->id,
                 'reference_tx_id' => $transaction->id,
-                'idempotency_key' => 'debit-' . $transaction->id,
+                'idempotency_key' => 'debit-'.$transaction->id,
                 'entry_type' => 'debit',
                 'source' => 'fueling',
                 'amount' => $totalAmount,
@@ -414,11 +525,194 @@ class FuelingController extends Controller
                     'total_amount' => $totalAmount,
                     'balance_after' => $newBalance,
                     'verification_method' => $verificationMethod,
-                    'is_flagged' => $isFlagged,
+                    'is_flagged' => false,
                     'created_at' => $transaction->created_at,
-                ]
+                ],
             ]);
         });
+    }
+
+    private function idempotencyReplayResponse(
+        FuelTransaction $transaction,
+        Request $request,
+        User $attendant,
+        int $stationId,
+        string $verificationMethod
+    ): JsonResponse {
+        $matchesRequest = (int) $transaction->attendant_id === (int) $attendant->id
+            && (int) $transaction->station_id === $stationId
+            && (int) $transaction->vehicle_id === (int) $request->vehicle_id
+            && (int) $transaction->fuel_type_id === (int) $request->fuel_type_id
+            && (int) $transaction->driver_id === (int) $request->driver_id
+            && round((float) $transaction->liters, 2) === round((float) $request->liters, 2)
+            && ($transaction->verification_method ?? 'nfc') === $verificationMethod;
+
+        if (! $matchesRequest) {
+            return response()->json([
+                'success' => false,
+                'code' => 'IDEMPOTENCY_KEY_REUSED',
+                'message' => 'مفتاح العملية مستخدم لطلب تموين مختلف',
+            ], 409);
+        }
+
+        return response()->json([
+            'success' => true,
+            'is_idempotent_replay' => true,
+            'message' => 'تم استرجاع نتيجة العملية المكتملة مسبقاً',
+            'transaction' => [
+                'id' => $transaction->id,
+                'transaction_code' => $transaction->transaction_code,
+                'plate_number' => $transaction->vehicle?->plate_number,
+                'driver_name' => $transaction->driver?->name,
+                'fuel_name' => $transaction->fuelType?->name,
+                'liters' => $transaction->liters,
+                'total_amount' => $transaction->total_amount,
+                'verification_method' => $transaction->verification_method ?? $verificationMethod,
+                'status' => $transaction->status,
+            ],
+        ]);
+    }
+
+    private function resolveFuelingLocation(Request $request, ?Station $station): array|JsonResponse
+    {
+        if (! $station) {
+            return $this->rejectFuelingRequest(
+                $request,
+                'GEOFENCE_UNAVAILABLE',
+                'المحطة غير موجودة، لا يمكن التحقق من نطاق التموين',
+                503
+            );
+        }
+
+        if ($station->status !== 'active') {
+            return $this->rejectFuelingRequest($request, 'STATION_INACTIVE', 'المحطة غير متاحة لتنفيذ التموين', 403);
+        }
+
+        if ($station->latitude === null || $station->longitude === null) {
+            return $this->rejectFuelingRequest(
+                $request,
+                'GEOFENCE_UNAVAILABLE',
+                'إحداثيات المحطة غير مكتملة، لا يمكن التحقق من نطاق التموين',
+                503
+            );
+        }
+
+        if (
+            ! $request->has(['gps_lat', 'gps_lng', 'gps_captured_at'])
+            || ! is_numeric($request->gps_lat)
+            || ! is_numeric($request->gps_lng)
+            || ! is_numeric($request->gps_captured_at)
+        ) {
+            return $this->rejectFuelingRequest(
+                $request,
+                'GPS_LOCATION_REQUIRED',
+                'يلزم الحصول على موقع GPS حديث قبل متابعة التموين',
+                422
+            );
+        }
+
+        $latitude = (float) $request->gps_lat;
+        $longitude = (float) $request->gps_lng;
+        $capturedAt = (int) $request->gps_captured_at;
+        $nowMilliseconds = (int) floor(microtime(true) * 1000);
+
+        if ($latitude < -90 || $latitude > 90 || $longitude < -180 || $longitude > 180) {
+            return $this->rejectFuelingRequest($request, 'GPS_LOCATION_INVALID', 'إحداثيات GPS غير صالحة', 422);
+        }
+
+        if ($capturedAt < $nowMilliseconds - 120000 || $capturedAt > $nowMilliseconds + 5000) {
+            return $this->rejectFuelingRequest(
+                $request,
+                'GPS_LOCATION_STALE',
+                'موقع GPS قديم؛ حدّث الموقع وحاول مرة أخرى',
+                422
+            );
+        }
+
+        $distance = HaversineService::distanceMeters(
+            $latitude,
+            $longitude,
+            (float) $station->latitude,
+            (float) $station->longitude
+        );
+        $radius = (int) ($station->geofence_radius_meters ?? 200);
+
+        if ($distance > $radius) {
+            return $this->rejectFuelingRequest(
+                $request,
+                'GEOFENCE_OUTSIDE',
+                "موقع الجهاز خارج النطاق المسموح للمحطة ({$radius}م)",
+                403
+            );
+        }
+
+        return [
+            'latitude' => $latitude,
+            'longitude' => $longitude,
+            'captured_at' => $capturedAt,
+            'distance_meters' => $distance,
+            'radius_meters' => $radius,
+        ];
+    }
+
+    private function rejectFuelingRequest(
+        Request $request,
+        string $code,
+        string $message,
+        int $status
+    ): JsonResponse {
+        PosRejection::record($request, $code, $message, [
+            'station_id' => $request->user()?->station_id
+                ?? (is_numeric($request->input('station_id')) ? (int) $request->input('station_id') : null),
+            'verification_method' => $request->input('verification_method') ?? $request->input('method'),
+            'vehicle_id' => is_numeric($request->input('vehicle_id')) ? (int) $request->input('vehicle_id') : null,
+            'driver_id' => is_numeric($request->input('driver_id')) ? (int) $request->input('driver_id') : null,
+        ]);
+
+        return response()->json([
+            'success' => false,
+            'code' => $code,
+            'message' => $message,
+        ], $status);
+    }
+
+    private function validateVehiclePolicy(Vehicle $vehicle, Station $station): ?JsonResponse
+    {
+        $policy = $vehicle->policy;
+        if (! $policy || $policy->status !== 'active') {
+            return null;
+        }
+
+        $allowedStations = $policy->allowed_stations ?? [];
+        if ($allowedStations !== [] && ! in_array((int) $station->id, array_map('intval', $allowedStations), true)) {
+            return response()->json([
+                'success' => false,
+                'code' => 'STATION_NOT_ALLOWED',
+                'message' => 'المركبة غير مخولة بالتموين من هذه المحطة',
+            ], 403);
+        }
+
+        $allowedDays = $policy->allowed_days ?? [];
+        if ($allowedDays !== [] && ! in_array((int) now()->dayOfWeek, array_map('intval', $allowedDays), true)) {
+            return response()->json([
+                'success' => false,
+                'code' => 'DAY_NOT_ALLOWED',
+                'message' => 'المركبة غير مخولة بالتموين في هذا اليوم',
+            ], 403);
+        }
+
+        if ($policy->allowed_time_from && $policy->allowed_time_to) {
+            $currentTime = now()->format('H:i');
+            if ($currentTime < $policy->allowed_time_from || $currentTime > $policy->allowed_time_to) {
+                return response()->json([
+                    'success' => false,
+                    'code' => 'TIME_WINDOW_NOT_ALLOWED',
+                    'message' => 'التموين خارج نافذة الوقت المسموح للمركبة',
+                ], 403);
+            }
+        }
+
+        return null;
     }
 
     private function inferVerificationMethod(Request $request): ?string
@@ -442,7 +736,7 @@ class FuelingController extends Controller
     private function resolveStationAndShift(Request $request, bool $requireDeviceCodeParam, string $method): array|JsonResponse
     {
         $attendantStationId = $request->user()->station_id ?? $request->input('station_id');
-        if (!$attendantStationId) {
+        if (! $attendantStationId) {
             return response()->json(['success' => false, 'message' => 'حساب العامل غير مرتبط بأي محطة وقود'], 400);
         }
 
@@ -455,10 +749,11 @@ class FuelingController extends Controller
                 ->latest('started_at')
                 ->first();
 
-            if (!$activeShift) {
+            if (! $activeShift) {
                 PosRejection::record($request, 'SHIFT_NOT_ACTIVE', 'لا يوجد شيفت عامل نشط', [
                     'verification_method' => $method,
                 ]);
+
                 return response()->json([
                     'success' => false,
                     'code' => 'SHIFT_NOT_ACTIVE',
@@ -477,11 +772,12 @@ class FuelingController extends Controller
                 $activeShift->device &&
                 $activeShift->device->device_code !== $deviceCode;
 
-            if (!$hasApprovedDevice || ($requireDeviceCodeParam && $deviceCode === '') || $deviceCodeMismatch) {
+            if (! $hasApprovedDevice || ($requireDeviceCodeParam && $deviceCode === '') || $deviceCodeMismatch) {
                 PosRejection::record($request, 'DEVICE_NOT_APPROVED', 'الجهاز غير معتمد للشيفت', [
                     'shift_id' => $activeShift->id,
                     'verification_method' => $method,
                 ]);
+
                 return response()->json([
                     'success' => false,
                     'code' => 'DEVICE_NOT_APPROVED',
@@ -496,11 +792,11 @@ class FuelingController extends Controller
     private function verifyByNfcTag(Request $request, string $tagUid, int $stationId): JsonResponse
     {
         $cryptoCheck = NfcCryptoService::verify($tagUid, $request->encrypted_payload);
-        if (!$cryptoCheck['isValid']) {
+        if (! $cryptoCheck['isValid']) {
             return response()->json([
                 'success' => false,
                 'code' => 'NFC_SECURITY_ALERT',
-                'message' => "فشل التحقق الأمني من الشريحة: {$cryptoCheck['error']}"
+                'message' => "فشل التحقق الأمني من الشريحة: {$cryptoCheck['error']}",
             ], 400);
         }
 
@@ -508,11 +804,11 @@ class FuelingController extends Controller
             ->where('tag_uid', $tagUid)
             ->first();
 
-        if (!$tag || !$tag->vehicle) {
+        if (! $tag || ! $tag->vehicle) {
             return response()->json([
                 'success' => false,
                 'code' => 'TAG_NOT_REGISTERED',
-                'message' => 'شريحة الـ NFC غير مسجلة بالنظام أو غير مربوطة بأي سيارة'
+                'message' => 'شريحة الـ NFC غير مسجلة بالنظام أو غير مربوطة بأي سيارة',
             ], 404);
         }
 
@@ -544,26 +840,26 @@ class FuelingController extends Controller
         if (str_starts_with($payload, '{')) {
             $decoded = json_decode($payload, true);
             if (is_array($decoded)) {
-                if (!empty($decoded['vehicle_id'])) {
+                if (! empty($decoded['vehicle_id'])) {
                     $vehicle = Vehicle::with(['fuelType', 'company', 'policy', 'nfcTag'])->find((int) $decoded['vehicle_id']);
-                } elseif (!empty($decoded['tag_uid'])) {
+                } elseif (! empty($decoded['tag_uid'])) {
                     $tag = NfcTag::with(['vehicle.fuelType', 'vehicle.company', 'vehicle.policy'])->where('tag_uid', trim((string) $decoded['tag_uid']))->first();
                     $vehicle = $tag?->vehicle;
-                } elseif (!empty($decoded['plate_number'])) {
+                } elseif (! empty($decoded['plate_number'])) {
                     $vehicle = $this->findVehicleByPlate((string) $decoded['plate_number']);
                 }
             }
         }
 
         // 2. Signed or prefix vehicle QR: PETROFLEET:VEH:{id}:{sig} | PF-VEH:{id}
-        if (!$vehicle && preg_match('/^(?:PETROFLEET:VEH|PF-VEH):(\d+)(?::([a-f0-9]+))?$/i', $payload, $matches)) {
+        if (! $vehicle && preg_match('/^(?:PETROFLEET:VEH|PF-VEH):(\d+)(?::([a-f0-9]+))?$/i', $payload, $matches)) {
             $vehicleId = (int) $matches[1];
             $providedSig = $matches[2] ?? null;
             $candidate = Vehicle::with(['fuelType', 'company', 'policy', 'nfcTag'])->find($vehicleId);
 
             if ($candidate && $providedSig !== null) {
                 $expectedSig = substr(hash_hmac('sha256', "PETROFLEET:VEH:{$candidate->id}", (string) config('app.key')), 0, 12);
-                if (!hash_equals($expectedSig, strtolower($providedSig))) {
+                if (! hash_equals($expectedSig, strtolower($providedSig))) {
                     return response()->json([
                         'success' => false,
                         'code' => 'QR_SECURITY_ALERT',
@@ -576,25 +872,26 @@ class FuelingController extends Controller
         }
 
         // 3. Tag-prefixed QR: PETROFLEET:TAG:{uid} | PF-TAG:{uid}
-        if (!$vehicle && preg_match('/^(?:PETROFLEET:TAG|PF-TAG):(.+)$/i', $payload, $matches)) {
+        if (! $vehicle && preg_match('/^(?:PETROFLEET:TAG|PF-TAG):(.+)$/i', $payload, $matches)) {
             $tag = NfcTag::with(['vehicle.fuelType', 'vehicle.company', 'vehicle.policy'])->where('tag_uid', trim($matches[1]))->first();
             $vehicle = $tag?->vehicle;
         }
 
         // 4. Raw NFC tag UID or plate number encoded in QR
-        if (!$vehicle) {
+        if (! $vehicle) {
             $tag = NfcTag::with(['vehicle.fuelType', 'vehicle.company', 'vehicle.policy'])->where('tag_uid', $payload)->first();
             $vehicle = $tag?->vehicle;
         }
 
-        if (!$vehicle) {
+        if (! $vehicle) {
             $vehicle = $this->findVehicleByPlate($payload);
         }
 
-        if (!$vehicle) {
+        if (! $vehicle) {
             PosRejection::record($request, 'QR_VEHICLE_NOT_FOUND', 'لم يتم العثور على سيارة مطابقة لرمز QR', [
                 'verification_method' => 'qr',
             ]);
+
             return response()->json([
                 'success' => false,
                 'code' => 'QR_VEHICLE_NOT_FOUND',
@@ -620,10 +917,11 @@ class FuelingController extends Controller
             $vehicle = $this->findVehicleByPlate((string) $request->plate_number);
         }
 
-        if (!$vehicle) {
+        if (! $vehicle) {
             PosRejection::record($request, 'VEHICLE_NOT_FOUND', 'لم يتم العثور على السيارة بالإدخال اليدوي', [
                 'verification_method' => 'manual',
             ]);
+
             return response()->json([
                 'success' => false,
                 'code' => 'VEHICLE_NOT_FOUND',
@@ -656,7 +954,7 @@ class FuelingController extends Controller
 
         return Vehicle::with(['fuelType', 'company', 'policy', 'nfcTag'])
             ->get()
-            ->first(fn(Vehicle $v) => $this->normalizePlate((string) $v->plate_number) === $target);
+            ->first(fn (Vehicle $v) => $this->normalizePlate((string) $v->plate_number) === $target);
     }
 
     private function normalizePlate(string $plate): string
@@ -682,43 +980,37 @@ class FuelingController extends Controller
         $fuelType = $vehicle->fuelType;
         $station = Station::find($stationId);
 
-        $policy = $vehicle->policy;
-        if ($policy && $policy->status === 'active') {
-            $allowedStations = $policy->allowed_stations ?? [];
-            if ($allowedStations !== [] && !in_array((int) $station?->id, array_map('intval', $allowedStations), true)) {
-                return response()->json([
-                    'success' => false,
-                    'code' => 'STATION_NOT_ALLOWED',
-                    'message' => 'المركبة غير مخولة بالتموين من هذه المحطة'
-                ], 403);
-            }
+        $location = $this->resolveFuelingLocation($request, $station);
+        if ($location instanceof JsonResponse) {
+            return $location;
+        }
 
-            $allowedDays = $policy->allowed_days ?? [];
-            if ($allowedDays !== [] && !in_array((int) now()->dayOfWeek, array_map('intval', $allowedDays), true)) {
-                return response()->json([
-                    'success' => false,
-                    'code' => 'DAY_NOT_ALLOWED',
-                    'message' => 'المركبة غير مخولة بالتموين في هذا اليوم'
-                ], 403);
-            }
+        if (! $station || $station->status !== 'active') {
+            return response()->json([
+                'success' => false,
+                'code' => 'STATION_INACTIVE',
+                'message' => 'المحطة غير متاحة لتنفيذ التموين',
+            ], 403);
+        }
 
-            if ($policy->allowed_time_from && $policy->allowed_time_to) {
-                $currentTime = now()->format('H:i');
-                if ($currentTime < $policy->allowed_time_from || $currentTime > $policy->allowed_time_to) {
-                    return response()->json([
-                        'success' => false,
-                        'code' => 'TIME_WINDOW_NOT_ALLOWED',
-                        'message' => 'التموين خارج نافذة الوقت المسموح للمركبة'
-                    ], 403);
-                }
-            }
+        $policyResponse = $this->validateVehiclePolicy($vehicle, $station);
+        if ($policyResponse) {
+            return $policyResponse;
         }
 
         if ($vehicle->status !== 'active') {
-            return response()->json(['success' => false, 'message' => 'حساب السيارة موقوف حالياً'], 403);
+            return response()->json([
+                'success' => false,
+                'code' => 'VEHICLE_INACTIVE',
+                'message' => 'حساب السيارة موقوف حالياً',
+            ], 403);
         }
         if ($company->status !== 'active') {
-            return response()->json(['success' => false, 'message' => 'حساب الشركة المالكة موقوف من قبل الإدارة'], 403);
+            return response()->json([
+                'success' => false,
+                'code' => 'COMPANY_INACTIVE',
+                'message' => 'حساب الشركة المالكة موقوف من قبل الإدارة',
+            ], 403);
         }
 
         // Financial balance check
@@ -732,7 +1024,7 @@ class FuelingController extends Controller
                 'code' => 'INSUFFICIENT_BALANCE',
                 'message' => $company->billing_type === 'prepaid'
                     ? 'رصيد الشركة مسبق الدفع نفد (0.00 ج.م). يرجى تغذية الرصيد'
-                    : 'تجاوزت الشركة الحد الائتماني المسموح به'
+                    : 'تجاوزت الشركة الحد الائتماني المسموح به',
             ], 403);
         }
 
@@ -755,14 +1047,14 @@ class FuelingController extends Controller
             return response()->json([
                 'success' => false,
                 'code' => 'DAILY_LIMIT_EXCEEDED',
-                'message' => "استنفدت السيارة الحصة اليومية بالكامل ({$vehicle->daily_limit_liters} لتر)"
+                'message' => "استنفدت السيارة الحصة اليومية بالكامل ({$vehicle->daily_limit_liters} لتر)",
             ], 403);
         }
         if ($remainingMonthly <= 0) {
             return response()->json([
                 'success' => false,
                 'code' => 'MONTHLY_LIMIT_EXCEEDED',
-                'message' => "استنفدت السيارة الحصة الشهرية بالكامل ({$vehicle->monthly_limit_liters} لتر)"
+                'message' => "استنفدت السيارة الحصة الشهرية بالكامل ({$vehicle->monthly_limit_liters} لتر)",
             ], 403);
         }
 
@@ -776,34 +1068,12 @@ class FuelingController extends Controller
             $maxAffordableLiters
         );
 
-        // Geofencing Calculation
-        $gpsLat = $request->gps_lat ? (float) $request->gps_lat : null;
-        $gpsLng = $request->gps_lng ? (float) $request->gps_lng : null;
-        $distance = null;
-        $isWithinGeofence = true;
-        $allowedRadius = $station?->geofence_radius_meters ?? 200;
-
-        if ($gpsLat && $gpsLng && $station) {
-            $distance = HaversineService::distanceMeters($gpsLat, $gpsLng, (float) $station->latitude, (float) $station->longitude);
-            $isWithinGeofence = $distance <= $allowedRadius;
-        }
-
-        // Eligible Drivers (Whitelist filter)
+        // Drivers must be explicitly assigned to this vehicle.
         $drivers = Driver::where('company_id', $company->id)
             ->where('status', 'active')
+            ->whereHas('whitelistedVehicles', fn ($query) => $query->whereKey($vehicle->id))
             ->get()
-            ->filter(function ($d) use ($vehicle) {
-                $whitelistedCount = DB::table('driver_vehicle_whitelist')->where('driver_id', $d->id)->count();
-                if ($whitelistedCount === 0) {
-                    return true;
-                }
-                return DB::table('driver_vehicle_whitelist')
-                    ->where('driver_id', $d->id)
-                    ->where('vehicle_id', $vehicle->id)
-                    ->exists();
-            })
-            ->values()
-            ->map(fn($d) => ['id' => $d->id, 'name' => $d->name, 'phone' => $d->phone]);
+            ->map(fn ($d) => ['id' => $d->id, 'name' => $d->name, 'phone' => $d->phone]);
 
         return response()->json([
             'success' => true,
@@ -834,13 +1104,13 @@ class FuelingController extends Controller
                 ],
                 'max_allowed_liters' => max(0, $maxAvailableLiters),
                 'geofence' => [
-                    'is_within_geofence' => $isWithinGeofence,
-                    'distance_meters' => $distance,
-                    'radius_meters' => $allowedRadius,
-                    'warning' => $isWithinGeofence ? null : "تنبيه أمني: بعد الهاتف عن المحطة ({$distance}م) يتجاوز النطاق المسموح",
+                    'is_within_geofence' => true,
+                    'distance_meters' => $location['distance_meters'],
+                    'radius_meters' => $location['radius_meters'],
+                    'warning' => null,
                 ],
                 'eligible_drivers' => $drivers,
-            ]
+            ],
         ]);
     }
 }

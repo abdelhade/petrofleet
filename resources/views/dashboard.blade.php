@@ -563,9 +563,9 @@
         <div id="pos-gps-pill" class="bg-neutral-50 border border-neutral-200 px-3 py-2 rounded-xl flex items-center justify-between text-xs">
           <div class="flex items-center gap-2">
             <i data-lucide="map-pin" class="w-3.5 h-3.5 text-[#0047AB]"></i>
-            <span id="pos-gps-coords" class="text-[10px] text-neutral-600 font-mono">GPS جاهز</span>
+            <span id="pos-gps-coords" class="text-[10px] text-neutral-600 font-mono">الموقع غير متاح</span>
           </div>
-          <span id="pos-geofence-badge" class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-bold">داخل النطاق ✓</span>
+          <span id="pos-geofence-badge" class="px-2 py-0.5 rounded bg-amber-50 text-amber-800 text-[10px] font-bold">GPS مطلوب</span>
         </div>
 
         <!-- STEP 1: SCAN (NFC / QR / MANUAL) -->

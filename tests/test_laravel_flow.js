@@ -54,7 +54,8 @@ async function testLaravelFlow() {
       tag_uid: 'NFC-424-DNA-001',
       device_code: 'POS-DEMO-001',
       gps_lat: 30.0131,
-      gps_lng: 31.4328
+      gps_lng: 31.4328,
+      gps_captured_at: Date.now()
     })
   }).then(r => r.json());
 
@@ -96,6 +97,7 @@ async function testLaravelFlow() {
       driver_pin: '1234',
       gps_lat: 30.0131,
       gps_lng: 31.4328,
+      gps_captured_at: Date.now(),
       device_id: 'LARAVEL-POS-01'
     })
   }).then(r => r.json());
@@ -125,6 +127,27 @@ async function testLaravelFlow() {
   assert.strictEqual(replayRes.success, true);
   assert.strictEqual(replayRes.is_idempotent_replay, true);
   console.log('✓ Idempotency protected against duplicate deduction on Laravel!');
+
+  const mismatchedReplayRes = await fetch(`${BASE_URL}/fueling/confirm`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+      'Authorization': `Bearer ${attToken}`
+    },
+    body: JSON.stringify({
+      idempotency_key: idempotencyKey,
+      vehicle_id: vehicleId,
+      fuel_type_id: fuelTypeId,
+      liters: liters + 1,
+      driver_id: driverId,
+      driver_pin: '1234'
+    })
+  }).then(r => r.json());
+
+  assert.strictEqual(mismatchedReplayRes.success, false);
+  assert.strictEqual(mismatchedReplayRes.code, 'IDEMPOTENCY_KEY_REUSED');
+  console.log('✓ Reusing a key for a different fueling request is rejected!');
 
   // Test 6: Verify HTML Documentation endpoint
   console.log('\n6. Testing DOCS HTML Availability...');

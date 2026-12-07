@@ -9,12 +9,16 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
+import android.location.Location
+import android.location.LocationListener
 import android.location.LocationManager
 import android.nfc.NdefMessage
 import android.nfc.NfcAdapter
 import android.nfc.Tag
 import android.nfc.tech.Ndef
 import android.os.Bundle
+import android.os.Build
+import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
 import android.text.Editable
@@ -47,7 +51,6 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.charset.Charset
 import java.util.Locale
-import java.util.UUID
 
 class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
 
@@ -60,8 +63,10 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
     private var activeDeviceCode: String? = null
     private var verifiedVehicle: JSONObject? = null
     private var currentMode: String = "nfc"
-    private var gpsLat: Double = 30.0131
-    private var gpsLng: Double = 31.4328
+    private var gpsLat: Double? = null
+    private var gpsLng: Double? = null
+    private var gpsCapturedAt: Long? = null
+    private var locationPermissionRequested = false
 
     private val deviceCodes = mutableListOf<String>()
     private val quickNfcUids = mutableListOf<String>()
@@ -139,7 +144,14 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
 
     private val locationPermLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) { refreshLocation() }
+    ) { grants ->
+        if (grants.values.any { it }) {
+            refreshLocation()
+        } else {
+            locationPermissionRequested = false
+            updateGpsDisplay(null)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
@@ -550,32 +562,140 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
     // GPS & VEHICLE SEARCH
     // ----------------------------------------------------
     private fun refreshLocation() {
-        val station = currentUser?.optJSONObject("station")
-        gpsLat = station?.optDouble("latitude", 30.0131) ?: 30.0131
-        gpsLng = station?.optDouble("longitude", 31.4328) ?: 31.4328
+        requestFreshLocation { location -> updateGpsDisplay(location) }
+    }
 
-        val fine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        val coarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    private fun requestFreshLocation(onResult: (Location?) -> Unit) {
+        val fine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
 
         if (!fine && !coarse) {
-            tvGpsCoords.text = String.format(Locale.US, "%.5f, %.5f (المحطة)", gpsLat, gpsLng)
-            locationPermLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            updateGpsDisplay(null)
+            if (!locationPermissionRequested) {
+                locationPermissionRequested = true
+                locationPermLauncher.launch(
+                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+                )
+            }
+            onResult(null)
             return
         }
 
-        val lm = getSystemService(LOCATION_SERVICE) as? LocationManager
-        val loc = runCatching {
-            lm?.getLastKnownLocation(LocationManager.GPS_PROVIDER)
-                ?: lm?.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
-        }.getOrNull()
-
-        if (loc != null) {
-            gpsLat = loc.latitude
-            gpsLng = loc.longitude
-            tvGpsCoords.text = String.format(Locale.US, "%.5f, %.5f (GPS)", gpsLat, gpsLng)
-        } else {
-            tvGpsCoords.text = String.format(Locale.US, "%.5f, %.5f (المحطة)", gpsLat, gpsLng)
+        val locationManager = getSystemService(LOCATION_SERVICE) as? LocationManager
+        if (locationManager == null) {
+            updateGpsDisplay(null)
+            onResult(null)
+            return
         }
+
+        val provider = when {
+            locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+            locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+            else -> null
+        }
+        if (provider == null) {
+            updateGpsDisplay(null)
+            onResult(null)
+            return
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            var completed = false
+            val handler = Handler(Looper.getMainLooper())
+            val cancellation = CancellationSignal()
+            val timeout = Runnable {
+                if (!completed) {
+                    completed = true
+                    cancellation.cancel()
+                    updateGpsDisplay(null)
+                    onResult(null)
+                }
+            }
+            handler.postDelayed(timeout, 10000)
+
+            try {
+                locationManager.getCurrentLocation(provider, cancellation, mainExecutor) { location ->
+                    if (completed) return@getCurrentLocation
+                    completed = true
+                    handler.removeCallbacks(timeout)
+                    updateGpsDisplay(location)
+                    onResult(location?.takeIf(::isFreshLocation))
+                }
+            } catch (_: SecurityException) {
+                completed = true
+                handler.removeCallbacks(timeout)
+                cancellation.cancel()
+                updateGpsDisplay(null)
+                onResult(null)
+            }
+            return
+        }
+
+        var completed = false
+        val handler = Handler(Looper.getMainLooper())
+        lateinit var timeout: Runnable
+        val listener = object : LocationListener {
+            override fun onLocationChanged(location: Location) {
+                if (completed) return
+                completed = true
+                handler.removeCallbacks(timeout)
+                locationManager.removeUpdates(this)
+                updateGpsDisplay(location)
+                onResult(location.takeIf(::isFreshLocation))
+            }
+
+            @Deprecated("Deprecated in Android")
+            override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
+
+            override fun onProviderEnabled(provider: String) = Unit
+
+            override fun onProviderDisabled(provider: String) = Unit
+        }
+        timeout = Runnable {
+            if (!completed) {
+                completed = true
+                locationManager.removeUpdates(listener)
+                updateGpsDisplay(null)
+                onResult(null)
+            }
+        }
+
+        try {
+            locationManager.requestSingleUpdate(provider, listener, Looper.getMainLooper())
+            handler.postDelayed(timeout, 10000)
+        } catch (_: SecurityException) {
+            handler.removeCallbacks(timeout)
+            updateGpsDisplay(null)
+            onResult(null)
+        }
+    }
+
+    private fun isFreshLocation(location: Location): Boolean {
+        val age = System.currentTimeMillis() - location.time
+        return age in -5000..120000
+    }
+
+    private fun updateGpsDisplay(location: Location?) {
+        if (location == null || !isFreshLocation(location)) {
+            gpsLat = null
+            gpsLng = null
+            gpsCapturedAt = null
+            tvGpsCoords.text = "الموقع غير متاح؛ يلزم GPS حديث"
+            tvGeoBadge.text = "GPS مطلوب"
+            tvGeoBadge.setBackgroundResource(R.drawable.bg_pill_amber)
+            tvGeoBadge.setTextColor(ContextCompat.getColor(this, R.color.pf_amber))
+            return
+        }
+
+        gpsLat = location.latitude
+        gpsLng = location.longitude
+        gpsCapturedAt = location.time
+        tvGpsCoords.text = String.format(Locale.US, "%.5f, %.5f (GPS مباشر)", location.latitude, location.longitude)
+        tvGeoBadge.text = "الموقع محدث"
+        tvGeoBadge.setBackgroundResource(R.drawable.bg_pill_amber)
+        tvGeoBadge.setTextColor(ContextCompat.getColor(this, R.color.pf_amber))
     }
 
     private fun searchVehicles(query: String, populateQuickSelects: Boolean) {
@@ -673,21 +793,35 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
 
     private fun verifyVehicle(basePayload: JSONObject) {
         hideAlert()
-        val payload = JSONObject(basePayload.toString()).apply {
-            activeDeviceCode?.let { put("device_code", it) }
-            put("gps_lat", gpsLat)
-            put("gps_lng", gpsLng)
-        }
-
-        api.post("/fueling/verify-vehicle", payload) { res ->
-            if (!res.isSuccess) {
-                showAlert(res.message)
-                return@post
+        tvGeoBadge.text = "جارٍ التحقق"
+        tvGeoBadge.setBackgroundResource(R.drawable.bg_pill_amber)
+        tvGeoBadge.setTextColor(ContextCompat.getColor(this, R.color.pf_amber))
+        requestFreshLocation { location ->
+            if (location == null || gpsLat == null || gpsLng == null || gpsCapturedAt == null) {
+                showAlert("يلزم الحصول على موقع GPS حديث قبل التحقق من السيارة")
+                return@requestFreshLocation
             }
 
-            val data = res.body.optJSONObject("data") ?: return@post
-            verifiedVehicle = data
-            renderFuelStep(data)
+            val payload = JSONObject(basePayload.toString()).apply {
+                activeDeviceCode?.let { put("device_code", it) }
+                put("gps_lat", gpsLat)
+                put("gps_lng", gpsLng)
+                put("gps_captured_at", gpsCapturedAt)
+            }
+
+            api.post("/fueling/verify-vehicle", payload) { res ->
+                if (!res.isSuccess) {
+                    tvGeoBadge.text = "لم يتم التحقق"
+                    tvGeoBadge.setBackgroundResource(R.drawable.bg_pill_amber)
+                    tvGeoBadge.setTextColor(ContextCompat.getColor(this, R.color.pf_amber))
+                    showAlert(res.message)
+                    return@post
+                }
+
+                val data = res.body.optJSONObject("data") ?: return@post
+                verifiedVehicle = data
+                renderFuelStep(data)
+            }
         }
     }
 
@@ -789,32 +923,58 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
         btnConfirmFueling.isEnabled = false
         btnConfirmFueling.text = "جاري اعتماد العملية..."
 
-        val payload = JSONObject().apply {
-            put("idempotency_key", "and-${UUID.randomUUID()}")
-            put("vehicle_id", data.optJSONObject("vehicle")?.optInt("id"))
-            put("fuel_type_id", data.optJSONObject("fuel_type")?.optInt("id"))
-            put("liters", liters)
-            put("driver_id", driverId)
-            put("driver_pin", pin)
-            put("verification_method", data.optString("verification_method", currentMode))
-            put("gps_lat", gpsLat)
-            put("gps_lng", gpsLng)
-            put("device_id", activeDeviceCode ?: "ANDROID-WORKER-APP")
-        }
-
-        api.post("/fueling/confirm", payload) { res ->
-            btnConfirmFueling.isEnabled = true
-            btnConfirmFueling.text = "تأكيد التموين وخصم الرصيد"
-
-            if (!res.isSuccess) {
-                etDriverPin.setText("")
-                showAlert(res.message)
-                return@post
+        requestFreshLocation { location ->
+            if (location == null || gpsLat == null || gpsLng == null || gpsCapturedAt == null) {
+                btnConfirmFueling.isEnabled = true
+                btnConfirmFueling.text = "تأكيد التموين وخصم الرصيد"
+                showAlert("يلزم تحديث GPS داخل المحطة قبل تأكيد التموين")
+                return@requestFreshLocation
             }
 
-            val tx = res.body.optJSONObject("transaction") ?: JSONObject()
-            refreshShiftSummary()
-            showReceiptDialog(tx, resetAfter = true)
+            val vehicleId = data.optJSONObject("vehicle")?.optInt("id") ?: 0
+            val fuelTypeId = data.optJSONObject("fuel_type")?.optInt("id") ?: 0
+            val method = data.optString("verification_method", currentMode)
+            val fingerprint = listOf(
+                currentUser?.optInt("id", 0) ?: 0,
+                vehicleId,
+                fuelTypeId,
+                String.format(Locale.US, "%.2f", liters),
+                driverId,
+                method
+            ).joinToString("|")
+            val idempotencyKey = session.fuelingIdempotencyKey(fingerprint)
+            val payload = JSONObject().apply {
+                put("idempotency_key", idempotencyKey)
+                put("vehicle_id", vehicleId)
+                put("fuel_type_id", fuelTypeId)
+                put("liters", liters)
+                put("driver_id", driverId)
+                put("driver_pin", pin)
+                put("verification_method", method)
+                put("gps_lat", gpsLat)
+                put("gps_lng", gpsLng)
+                put("gps_captured_at", gpsCapturedAt)
+                put("device_id", activeDeviceCode ?: "ANDROID-WORKER-APP")
+            }
+
+            api.post("/fueling/confirm", payload) { res ->
+                btnConfirmFueling.isEnabled = true
+                btnConfirmFueling.text = "تأكيد التموين وخصم الرصيد"
+
+                if (!res.isSuccess) {
+                    etDriverPin.setText("")
+                    showAlert(res.message)
+                    return@post
+                }
+
+                session.clearPendingFueling()
+                tvGeoBadge.text = "داخل النطاق ✓"
+                tvGeoBadge.setBackgroundResource(R.drawable.bg_pill_emerald)
+                tvGeoBadge.setTextColor(ContextCompat.getColor(this, R.color.pf_emerald))
+                val tx = res.body.optJSONObject("transaction") ?: JSONObject()
+                refreshShiftSummary()
+                showReceiptDialog(tx, resetAfter = true)
+            }
         }
     }
 
