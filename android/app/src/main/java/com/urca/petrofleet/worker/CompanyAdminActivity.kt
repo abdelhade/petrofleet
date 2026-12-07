@@ -459,6 +459,7 @@ class CompanyAdminActivity : AppCompatActivity() {
             val locked = driver.optBoolean("is_locked")
             addCard {
                 addCardTitle(driver.optString("name").ifBlank { "سائق" })
+                addCardLine("رقم دخول السائق: ${driver.optInt("id")}")
                 addCardLine("الهاتف: ${driver.optString("phone").ifBlank { "غير مسجل" }}")
                 addCardLine("عدد الرحلات: ${driver.optInt("total_trips")}")
                 addCardLine("الحالة: ${if (locked) "مقفل مؤقتًا" else statusLabel(driver.optString("status"))}")

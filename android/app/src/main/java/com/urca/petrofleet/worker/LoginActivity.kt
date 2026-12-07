@@ -56,6 +56,9 @@ class LoginActivity : AppCompatActivity() {
             etUsername.setText("alnoor_admin")
             etPassword.setText("password123")
         }
+        findViewById<Button>(R.id.btnDriverLogin).setOnClickListener {
+            startActivity(Intent(this, DriverLoginActivity::class.java))
+        }
     }
 
     private fun submitLogin() {
@@ -111,7 +114,12 @@ class LoginActivity : AppCompatActivity() {
     }
 
     private fun openMain() {
-        startActivity(Intent(this, MainActivity::class.java))
+        val destination = if (session.userJson?.optString("role") == "driver") {
+            DriverActivity::class.java
+        } else {
+            MainActivity::class.java
+        }
+        startActivity(Intent(this, destination))
         finish()
     }
 }
