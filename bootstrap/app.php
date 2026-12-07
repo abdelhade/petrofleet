@@ -16,6 +16,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => \App\Http\Middleware\CheckRole::class,
             'permission' => \App\Http\Middleware\CheckPermission::class,
             'scope.tenant' => \App\Http\Middleware\ScopeTenantCompany::class,
+            'driver.auth' => \App\Http\Middleware\AuthenticateDriver::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -151,6 +151,12 @@ class MainActivity : AppCompatActivity(), NfcAdapter.ReaderCallback {
             return
         }
 
+        if (session.userJson?.optString("role") == "driver") {
+            startActivity(Intent(this, DriverActivity::class.java))
+            finish()
+            return
+        }
+
         if (isCompanyAdmin(session.userJson)) {
             startActivity(Intent(this, CompanyAdminActivity::class.java))
             finish()

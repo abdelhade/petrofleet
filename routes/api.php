@@ -10,6 +10,7 @@ use App\Http\Controllers\WorkerController;
 use App\Http\Controllers\StationController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\DriverController;
 
 Route::prefix('v1')->group(function () {
 
@@ -30,6 +31,7 @@ Route::prefix('v1')->group(function () {
     
     // Public Authentication
     Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+    Route::post('/driver/login', [DriverController::class, 'login'])->middleware('throttle:10,1');
 
     // Protected Routes (Sanctum)
     Route::middleware(['auth:sanctum', 'throttle:120,1'])->group(function () {
@@ -43,6 +45,12 @@ Route::prefix('v1')->group(function () {
         Route::get('/notifications', [NotificationController::class, 'index']);
         Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead']);
         Route::patch('/notifications/{id}/read', [NotificationController::class, 'markRead']);
+
+        Route::middleware('driver.auth')->prefix('driver')->group(function () {
+            Route::post('/logout', [DriverController::class, 'logout']);
+            Route::get('/dashboard', [DriverController::class, 'dashboard']);
+            Route::get('/transactions', [DriverController::class, 'transactions']);
+        });
         Route::get('/reports/export.csv', [ReportController::class, 'export'])
             ->middleware('permission:transaction.view');
 
