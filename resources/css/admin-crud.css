@@ -88,3 +88,72 @@
         padding-left: 1rem;
     }
 }
+
+.export-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+}
+
+@media print {
+    body {
+        background: #fff !important;
+        color: #111827 !important;
+    }
+
+    body.admin-export-page .sidebar,
+    body.admin-export-page .sidebar-toggle,
+    body.admin-export-page .top .actions,
+    body.admin-export-page .modal,
+    body.admin-export-page #message,
+    body.admin-export-page #qr-preview,
+    body.admin-export-page .action-icon-group,
+    body.admin-export-page table th:last-child,
+    body.admin-export-page table td:last-child {
+        display: none !important;
+    }
+
+    body.admin-export-page .shell {
+        display: block !important;
+    }
+
+    body.admin-export-page main {
+        width: 100% !important;
+        max-width: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    body.admin-export-page .table-wrap {
+        overflow: visible !important;
+    }
+
+    body.admin-export-page .table-wrap table {
+        min-width: 0 !important;
+        font-size: 9pt;
+    }
+
+    body.admin-export-page th,
+    body.admin-export-page td {
+        border: 1px solid #d1d5db !important;
+        padding: 5px !important;
+    }
+
+    body.admin-export-page th {
+        background: #f3f4f6 !important;
+        color: #111827 !important;
+        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact;
+    }
+
+    body.admin-export-page tr,
+    body.admin-export-page .card {
+        break-inside: avoid;
+        box-shadow: none !important;
+    }
+
+    @page {
+        margin: 12mm;
+    }
+}

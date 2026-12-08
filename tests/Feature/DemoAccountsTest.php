@@ -10,6 +10,7 @@ use App\Models\PosDevice;
 use App\Models\WorkerShift;
 use App\Models\Vehicle;
 use App\Models\FuelTransaction;
+use App\Models\LedgerEntry;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\Sanctum;
 use App\Services\TotpService;
@@ -81,6 +82,159 @@ class DemoAccountsTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.company.id', $company->id)
             ->assertJsonPath('data.company.billing_type', $company->billing_type);
+    }
+
+    public function test_archiving_company_preserves_financial_history_and_restore_reenables_access(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $superAdminToken = $this->postJson('/api/v1/auth/login', [
+            'username' => 'admin',
+            'password' => 'admin123',
+        ])->assertOk()->json('token');
+        $companyAdminToken = $this->postJson('/api/v1/auth/login', [
+            'username' => 'alnoor_admin',
+            'password' => 'password123',
+        ])->assertOk()->json('token');
+        $this->app['auth']->forgetGuards();
+        $this->withToken($companyAdminToken)
+            ->getJson('/api/v1/auth/me')
+            ->assertJsonPath('user.role', 'company_admin');
+
+        $companyAdmin = \App\Models\User::where('username', 'alnoor_admin')->firstOrFail();
+        $company = Company::findOrFail($companyAdmin->company_id);
+        $vehicle = Vehicle::where('company_id', $company->id)->firstOrFail();
+        $this->app['auth']->forgetGuards();
+        $this->withToken($superAdminToken)
+            ->patchJson('/api/v1/super-admin/companies/'.$company->id, ['status' => 'suspended'])
+            ->assertOk();
+        $this->assertDatabaseHas('companies', ['id' => $company->id, 'status' => 'suspended']);
+        $this->withToken($superAdminToken)
+            ->patchJson('/api/v1/super-admin/companies/'.$company->id, ['status' => 'active'])
+            ->assertOk();
+        $this->assertDatabaseHas('companies', ['id' => $company->id, 'status' => 'active']);
+        $driver = Driver::create([
+            'company_id' => $company->id,
+            'name' => 'Archive Test Driver',
+            'pin_hash' => Hash::make('1234'),
+            'status' => 'active',
+        ]);
+        $driverToken = $this->postJson('/api/v1/driver/login', [
+            'driver_id' => $driver->id,
+            'pin' => '1234',
+        ])->assertOk()->json('token');
+
+        $transaction = FuelTransaction::create([
+            'transaction_code' => 'TX-ARCHIVE-TEST',
+            'idempotency_key' => 'archive-company-financial-history',
+            'company_id' => $company->id,
+            'station_id' => Station::query()->value('id'),
+            'attendant_id' => \App\Models\User::where('role', 'attendant')->value('id'),
+            'vehicle_id' => $vehicle->id,
+            'driver_id' => $driver->id,
+            'fuel_type_id' => $vehicle->fuel_type_id,
+            'liters' => 5,
+            'unit_price' => 15,
+            'total_amount' => 75,
+            'currency' => 'EGP',
+            'status' => 'completed',
+            'created_at' => now(),
+            'completed_at' => now(),
+        ]);
+        $ledgerEntry = LedgerEntry::create([
+            'company_id' => $company->id,
+            'reference_tx_id' => $transaction->id,
+            'entry_type' => 'debit',
+            'amount' => 75,
+            'balance_after' => $company->balance,
+            'description' => 'Archive retention test',
+            'created_at' => now(),
+            'currency' => 'EGP',
+            'source' => 'fueling',
+        ]);
+
+        $this->app['auth']->forgetGuards();
+        $this->withToken($superAdminToken)
+            ->deleteJson('/api/v1/super-admin/companies/'.$company->id)
+            ->assertOk();
+
+        $this->assertSoftDeleted('companies', ['id' => $company->id]);
+        $this->assertDatabaseHas('fuel_transactions', [
+            'id' => $transaction->id,
+            'company_id' => $company->id,
+        ]);
+        $this->assertDatabaseHas('ledger_entries', [
+            'id' => $ledgerEntry->id,
+            'company_id' => $company->id,
+            'reference_tx_id' => $transaction->id,
+        ]);
+        $this->withToken($superAdminToken)
+            ->getJson('/api/v1/super-admin/companies')
+            ->assertJsonMissing(['id' => $company->id]);
+        $this->withToken($superAdminToken)
+            ->getJson('/api/v1/super-admin/companies/archived')
+            ->assertJsonFragment(['id' => $company->id]);
+        $this->withToken($superAdminToken)
+            ->postJson('/api/v1/super-admin/vehicles', [
+                'company_id' => $company->id,
+                'plate_number' => 'ARCHIVED-COMPANY-VEHICLE',
+                'model' => 'Test',
+                'fuel_type_id' => $vehicle->fuel_type_id,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['company_id']);
+        $this->withToken($superAdminToken)
+            ->postJson('/api/v1/super-admin/drivers', [
+                'company_id' => $company->id,
+                'name' => 'Archived Company Driver',
+                'pin' => '1234',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['company_id']);
+        $this->withToken($superAdminToken)
+            ->postJson('/api/v1/super-admin/users', [
+                'role' => 'company_admin',
+                'company_id' => $company->id,
+                'username' => 'archived_company_admin',
+                'password' => 'password123',
+                'full_name' => 'Archived Company Admin',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['company_id']);
+        $this->app['auth']->forgetGuards();
+        $this->withToken($companyAdminToken)
+            ->getJson('/api/v1/company/dashboard')
+            ->assertForbidden();
+        $this->app['auth']->forgetGuards();
+        $this->withToken($driverToken)
+            ->getJson('/api/v1/driver/dashboard')
+            ->assertForbidden();
+        $this->postJson('/api/v1/driver/login', [
+            'driver_id' => $driver->id,
+            'pin' => '1234',
+        ])->assertForbidden()
+            ->assertJsonPath('code', 'COMPANY_INACTIVE');
+
+        $this->app['auth']->forgetGuards();
+        $this->withToken($superAdminToken)
+            ->postJson('/api/v1/super-admin/companies/'.$company->id.'/restore')
+            ->assertOk();
+
+        $this->assertDatabaseHas('companies', [
+            'id' => $company->id,
+            'deleted_at' => null,
+        ]);
+        $this->withToken($superAdminToken)
+            ->getJson('/api/v1/super-admin/companies')
+            ->assertJsonFragment(['id' => $company->id]);
+        $this->app['auth']->forgetGuards();
+        $this->withToken($companyAdminToken)
+            ->getJson('/api/v1/company/dashboard')
+            ->assertOk();
+        $this->app['auth']->forgetGuards();
+        $this->withToken($driverToken)
+            ->getJson('/api/v1/driver/dashboard')
+            ->assertOk();
     }
 
     public function test_admin_can_create_users_with_legacy_auth_columns(): void
@@ -584,18 +738,41 @@ class DemoAccountsTest extends TestCase
     {
         $this->seed(DatabaseSeeder::class);
 
+        $this->get('/admin')
+            ->assertRedirect('/login');
+
         $this->get('/admin/companies')
             ->assertRedirect('/login');
 
         $admin = \App\Models\User::where('username', 'admin')->firstOrFail();
         Sanctum::actingAs($admin);
         $this->actingAs($admin)
+            ->get('/admin')
+            ->assertOk()
+            ->assertSee('إدارة النظام')
+            ->assertSee('المستخدمون')
+            ->assertSee('/admin/workers')
+            ->assertSee('admin-sidebar')
+            ->assertSee('data-bs-toggle="offcanvas"', false)
+            ->assertSee('dashboard-export-excel')
+            ->assertSee('dashboard-export-pdf')
+            ->assertSee('resource-counts-chart')
+            ->assertSee('company-status-chart')
+            ->assertSee('station-sales-chart');
+
+        $this->actingAs($admin)
             ->get('/admin/companies')
             ->assertOk()
-            ->assertSee('إدارة الشركات');
+            ->assertSee('إدارة الشركات')
+            ->assertSee('إدارة النظام')
+            ->assertSee('export-excel')
+            ->assertSee('export-pdf')
+            ->assertDontSee('تطبيق العامل');
 
         foreach ([
+            '/admin',
             '/admin/companies',
+            '/admin/companies/archived',
             '/admin/stations',
             '/admin/users',
             '/admin/vehicles',

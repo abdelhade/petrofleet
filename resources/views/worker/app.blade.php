@@ -417,7 +417,7 @@
 
       <div class="flex gap-2">
         <button type="button" onclick="closeWorkerReceipt()" class="flex-1 bg-[#0047AB] text-white font-bold py-2.5 rounded-xl text-xs">عملية جديدة</button>
-        <button type="button" onclick="window.print()" class="bg-neutral-100 text-neutral-900 font-bold px-4 py-2.5 rounded-xl text-xs border border-neutral-200">طباعة</button>
+        <button type="button" onclick="printWorkerReceipt()" class="bg-neutral-100 text-neutral-900 font-bold px-4 py-2.5 rounded-xl text-xs border border-neutral-200">طباعة</button>
       </div>
     </div>
   </div>

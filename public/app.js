@@ -12,12 +12,28 @@ let unreadNotificationsCount = 0;
 let verifiedPosData = null; // Stored payload from /verify-tag
 let posGps = { lat: null, lng: null, capturedAt: null };
 let pendingPosConfirmation = null;
+let companyFuelOptions = [];
+let adminFuelOptions = [];
+let activeEditRecord = null;
 
 // ----------------------------------------------------
 // INITIALIZATION & REAL-TIME SOCKET
 // ----------------------------------------------------
 document.addEventListener('DOMContentLoaded', () => {
   if (window.lucide) window.lucide.createIcons();
+  document.querySelectorAll('.modal-layer').forEach(modal => {
+    modal.addEventListener('click', event => {
+      if (event.target !== modal) return;
+      closeModal(modal.id);
+    });
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    const openModalIds = ['modal-record-edit', 'modal-record-details'];
+    const openId = openModalIds.find(id => !document.getElementById(id).classList.contains('hidden'));
+    if (!openId) return;
+    closeModal(openId);
+  });
   currentToken = localStorage.getItem('petrofleet_token');
   if (!currentToken) {
     window.location.replace('/login');
@@ -189,6 +205,16 @@ function showRoleView(role) {
 
   if (role === 'super_admin') {
     document.getElementById('view-super-admin').classList.remove('hidden');
+    const companyId = document.body.dataset.companyId;
+    if (companyId) {
+      document.getElementById('admin-overview-kpis').classList.add('hidden');
+      document.getElementById('admin-main-tabs').classList.add('hidden');
+      document.getElementById('sa-companies-list-view').classList.add('hidden');
+      document.getElementById('company-detail-page').classList.remove('hidden');
+      document.getElementById('company-detail-loading').classList.remove('hidden');
+      openCompanyView(companyId);
+      return;
+    }
     loadSuperAdminDashboard();
     loadSuperAdminCompanies();
     loadSuperAdminStations();
@@ -338,21 +364,19 @@ async function loadSuperAdminCompanies() {
         <td class="p-3.5">${c.vehicle_count} سيارة</td>
         <td class="p-3.5">${c.driver_count} سائق</td>
         <td class="p-3.5">
-          <button onclick="event.stopPropagation(); toggleCompanyStatus(${c.id}, '${c.status}')" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold ${c.status === 'active' ? 'bg-neutral-900 text-white' : 'bg-amber-100 text-amber-800 border border-amber-300'}">
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold ${c.status === 'active' ? 'bg-neutral-900 text-white' : 'bg-amber-100 text-amber-800 border border-amber-300'}">
             ${c.status === 'active' ? 'نشط' : 'موقوف'}
-          </button>
+          </span>
         </td>
-        <td class="p-3.5 text-center">
-          <div class="inline-flex items-center gap-1.5">
-            <button onclick="event.stopPropagation(); openCompanyView(${c.id})" class="bg-neutral-900 hover:bg-neutral-800 text-white px-2.5 py-1 rounded-lg text-xs font-bold transition">
-              عرض
-            </button>
-            <button onclick="event.stopPropagation(); openDepositModal(${c.id}, '${c.name}')" class="bg-[#0047AB] hover:bg-[#003380] text-white px-2.5 py-1 rounded-lg text-xs font-bold transition shadow-sm">
-              تغذية رصيد
-            </button>
-          </div>
-        </td>
+        <td class="p-3.5 text-center"></td>
       `;
+      addRowActions(tr, [
+        { label: 'عرض', tone: 'primary', action: () => openCompanyView(c.id) },
+        { label: 'تعديل', tone: 'neutral', action: () => openRecordEditModal('company', c) },
+        { label: c.status === 'active' ? 'تعطيل' : 'تفعيل', tone: 'neutral', action: () => toggleCompanyStatusFromDashboard(c) },
+        { label: 'حذف', tone: 'neutral', action: () => archiveCompanyFromDashboard(c) },
+        { label: 'تغذية رصيد', tone: 'neutral', action: () => openDepositModal(c.id, c.name) }
+      ]);
       tbody.appendChild(tr);
     });
   } catch (err) {
@@ -360,31 +384,112 @@ async function loadSuperAdminCompanies() {
   }
 }
 
-async function openCompanyView(companyId) {
+async function archiveCompanyFromDashboard(company) {
+  if (!window.confirm(`سيتم حذف "${company.name}" من قائمة الشركات الحالية وأرشفتها مع بياناتها المالية والتشغيلية. يمكن استعادتها لاحقًا. هل تريد المتابعة؟`)) {
+    return;
+  }
+
   try {
-    const res = await authFetch(`${API_BASE}/super-admin/companies/${companyId}`);
-    if (!res.success) {
-      alert(res.message || 'تعذر تحميل بيانات الشركة');
+    const response = await authFetch(`${API_BASE}/super-admin/companies/${company.id}`, {
+      method: 'DELETE'
+    });
+    if (!response.success) {
+      alert(response.message || 'تعذر أرشفة الشركة');
       return;
     }
 
-    currentViewedCompanyId = companyId;
+    alert(response.message || 'تمت أرشفة الشركة بنجاح');
+    if (Number(document.body.dataset.companyId) === Number(company.id)) {
+      window.location.assign('/admin/companies/archived');
+      return;
+    }
+    loadSuperAdminCompanies();
+    loadSuperAdminDashboard();
+  } catch (error) {
+    alert(error.message || 'تعذر أرشفة الشركة');
+  }
+}
+
+async function toggleCompanyStatusFromDashboard(company) {
+  const status = company.status === 'active' ? 'suspended' : 'active';
+  const action = status === 'suspended' ? 'تعطيل' : 'تفعيل';
+  if (!window.confirm(`هل تريد ${action} الشركة "${company.name}"؟`)) {
+    return;
+  }
+
+  try {
+    const response = await authFetch(`${API_BASE}/super-admin/companies/${company.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status })
+    });
+    if (!response.success) {
+      alert(response.message || `تعذر ${action} الشركة`);
+      return;
+    }
+
+    alert(response.message || `تم ${action} الشركة بنجاح`);
+    if (Number(document.body.dataset.companyId) === Number(company.id)) {
+      await openCompanyView(company.id);
+      return;
+    }
+    loadSuperAdminCompanies();
+  } catch (error) {
+    alert(error.message || `تعذر ${action} الشركة`);
+  }
+}
+
+async function openCompanyView(companyId) {
+  const parsedCompanyId = Number(companyId);
+  if (!Number.isInteger(parsedCompanyId) || parsedCompanyId < 1) {
+    alert('رقم الشركة غير صحيح');
+    return;
+  }
+  if (Number(document.body.dataset.companyId) !== parsedCompanyId) {
+    window.location.assign(`/admin/companies/${parsedCompanyId}`);
+    return;
+  }
+
+  try {
+    const res = await authFetch(`${API_BASE}/super-admin/companies/${parsedCompanyId}`);
+    if (!res.success) {
+      document.getElementById('company-detail-loading').classList.add('hidden');
+      const error = document.getElementById('company-detail-error');
+      error.textContent = res.message || 'تعذر تحميل بيانات الشركة';
+      error.classList.remove('hidden');
+      return;
+    }
+
+    currentViewedCompanyId = parsedCompanyId;
     const { company, stats, vehicles, drivers, transactions, ledger } = res.data;
 
-    document.getElementById('sa-companies-list-view').classList.add('hidden');
-    document.getElementById('sa-company-detail-view').classList.remove('hidden');
+    document.getElementById('company-detail-error').classList.add('hidden');
+    document.getElementById('company-detail-loading').classList.add('hidden');
+    document.title = `${company.name} | تفاصيل الشركة | PETROFLEET`;
 
     document.getElementById('cd-name').textContent = company.name;
     document.getElementById('cd-billing-badge').textContent = company.billing_type === 'prepaid' ? 'مسبق الدفع' : 'آجل';
-    document.getElementById('cd-status-badge').textContent = company.status === 'active' ? 'نشط' : 'موقوف';
-    document.getElementById('cd-status-badge').className = company.status === 'active'
+    document.getElementById('cd-status-badge').textContent = company.is_archived
+      ? 'مؤرشفة'
+      : (company.status === 'active' ? 'نشط' : 'موقوف');
+    document.getElementById('cd-status-badge').className = !company.is_archived && company.status === 'active'
       ? 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-neutral-900 text-white'
       : 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300';
     document.getElementById('cd-meta').textContent = `مدير الأسطول: ${company.admin_name || '-'} (${company.admin_username || '-'})`;
 
-    document.getElementById('cd-btn-toggle').onclick = () => toggleCompanyStatus(company.id, company.status);
-    document.getElementById('cd-btn-toggle').textContent = company.status === 'active' ? 'إيقاف الشركة' : 'تفعيل الشركة';
     document.getElementById('cd-btn-deposit').onclick = () => openDepositModal(company.id, company.name);
+    document.getElementById('cd-btn-edit').onclick = () => openRecordEditModal('company', company);
+    const archived = Boolean(company.is_archived);
+    const toggleStatusButton = document.getElementById('cd-btn-toggle-status');
+    const nextAction = company.status === 'active' ? 'تعطيل' : 'تفعيل';
+    toggleStatusButton.classList.toggle('hidden', archived);
+    toggleStatusButton.setAttribute('aria-label', `${nextAction} الشركة`);
+    toggleStatusButton.title = `${nextAction} الشركة`;
+    toggleStatusButton.innerHTML = `<i class="fa-solid ${company.status === 'active' ? 'fa-ban' : 'fa-circle-check'}" aria-hidden="true"></i>`;
+    toggleStatusButton.onclick = () => toggleCompanyStatusFromDashboard(company);
+    document.getElementById('cd-btn-archive').classList.toggle('hidden', archived);
+    document.getElementById('cd-btn-archive').onclick = () => archiveCompanyFromDashboard(company);
+    document.getElementById('cd-btn-edit').classList.toggle('hidden', archived);
+    document.getElementById('cd-btn-deposit').classList.toggle('hidden', archived);
 
     document.getElementById('cd-balance').textContent = `${Number(company.balance).toLocaleString('en-US', { minimumFractionDigits: 2 })} ج.م`;
     document.getElementById('cd-credit-limit').textContent = `الحد الائتماني: ${Number(company.credit_limit).toLocaleString('en-US', { minimumFractionDigits: 2 })} ج.م`;
@@ -406,8 +511,21 @@ async function openCompanyView(companyId) {
         <td class="p-3 font-mono">${Number(v.daily_limit_liters)} L</td>
         <td class="p-3 font-mono">${Number(v.monthly_limit_liters)} L</td>
         <td class="p-3 font-mono font-bold text-amber-700">${Number(v.consumed_month_liters).toFixed(1)} L</td>
+        <td class="p-3 text-center"></td>
       </tr>
-    `).join('') : '<tr><td colspan="7" class="p-4 text-center text-neutral-400">لا توجد سيارات مسجلة</td></tr>';
+    `).join('') : '<tr><td colspan="8" class="p-4 text-center text-neutral-400">لا توجد سيارات مسجلة</td></tr>';
+    vBody.querySelectorAll('tr').forEach((row, index) => {
+      const vehicle = vehicles[index];
+      if (vehicle) addRowActions(row, [
+        { label: 'عرض', tone: 'primary', action: () => showRecordDetails(`السيارة ${vehicle.plate_number}`, [
+          ['رقم اللوحة', vehicle.plate_number], ['الموديل', vehicle.model], ['نوع الوقود', vehicle.fuel_name],
+          ['رقم NFC', vehicle.tag_uid || 'غير مربوط'], ['حد العملية', `${vehicle.max_liters_per_tx} لتر`],
+          ['الحد اليومي', `${vehicle.daily_limit_liters} لتر`], ['الحد الشهري', `${vehicle.monthly_limit_liters} لتر`],
+          ['الحالة', vehicle.status === 'active' ? 'نشطة' : 'موقوفة']
+        ]) },
+        { label: 'تعديل', tone: 'neutral', action: () => openRecordEditModal('adminVehicle', vehicle) }
+      ]);
+    });
 
     // Drivers table
     const dBody = document.getElementById('cd-drivers-body');
@@ -417,8 +535,20 @@ async function openCompanyView(companyId) {
         <td class="p-3 font-mono">${d.phone || '-'}</td>
         <td class="p-3">${d.is_locked ? '<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-bold text-[10px]">مقفل</span>' : '<span class="px-2 py-0.5 rounded bg-neutral-900 text-white font-bold text-[10px]">نشط</span>'}</td>
         <td class="p-3 font-mono font-bold">${d.total_trips || 0}</td>
+        <td class="p-3 text-center"></td>
       </tr>
-    `).join('') : '<tr><td colspan="4" class="p-4 text-center text-neutral-400">لا يوجد سائقون مسجلون</td></tr>';
+    `).join('') : '<tr><td colspan="5" class="p-4 text-center text-neutral-400">لا يوجد سائقون مسجلون</td></tr>';
+    dBody.querySelectorAll('tr').forEach((row, index) => {
+      const driver = drivers[index];
+      if (driver) addRowActions(row, [
+        { label: 'عرض', tone: 'primary', action: () => showRecordDetails(`السائق ${driver.name}`, [
+          ['الاسم', driver.name], ['الهاتف', driver.phone || '-'], ['الرقم القومي', driver.national_id || '-'],
+          ['الحالة', driver.is_locked ? 'مقفل' : (driver.status === 'active' ? 'نشط' : 'موقوف')],
+          ['عدد الرحلات', driver.total_trips || 0]
+        ]) },
+        { label: 'تعديل', tone: 'neutral', action: () => openRecordEditModal('adminDriver', driver) }
+      ]);
+    });
 
     // Transactions table
     const tBody = document.getElementById('cd-transactions-body');
@@ -431,8 +561,20 @@ async function openCompanyView(companyId) {
         <td class="p-3">${tx.driver_name || '-'}</td>
         <td class="p-3 font-mono font-bold">${Number(tx.liters).toFixed(1)} L</td>
         <td class="p-3 font-mono font-bold text-neutral-900">${Number(tx.total_amount).toFixed(2)} ج.م</td>
+        <td class="p-3 text-center"></td>
       </tr>
-    `).join('') : '<tr><td colspan="7" class="p-4 text-center text-neutral-400">لا توجد عمليات مسجلة</td></tr>';
+    `).join('') : '<tr><td colspan="8" class="p-4 text-center text-neutral-400">لا توجد عمليات مسجلة</td></tr>';
+    tBody.querySelectorAll('tr').forEach((row, index) => {
+      const transaction = transactions[index];
+      if (transaction) addRowActions(row, [
+        { label: 'عرض', tone: 'primary', action: () => showRecordDetails(`عملية ${transaction.transaction_code}`, [
+          ['كود العملية', transaction.transaction_code], ['التاريخ', new Date(transaction.created_at).toLocaleString('ar-EG')],
+          ['المحطة', transaction.station_name || '-'], ['السيارة', transaction.plate_number || '-'],
+          ['السائق', transaction.driver_name || '-'], ['الوقود', transaction.fuel_type_name || '-'],
+          ['الكمية', `${transaction.liters} لتر`], ['الإجمالي', `${transaction.total_amount} ج.م`]
+        ]) }
+      ]);
+    });
 
     // Ledger table
     const lBody = document.getElementById('cd-ledger-body');
@@ -443,22 +585,34 @@ async function openCompanyView(companyId) {
         <td class="p-3 font-mono font-bold ${l.entry_type === 'credit' ? 'text-[#0047AB]' : 'text-amber-700'}">${l.entry_type === 'credit' ? '+' : '-'}${Number(l.amount).toLocaleString('en-US', { minimumFractionDigits: 2 })} ج.م</td>
         <td class="p-3 font-mono font-bold text-neutral-900">${Number(l.balance_after).toLocaleString('en-US', { minimumFractionDigits: 2 })} ج.م</td>
         <td class="p-3">${l.description}</td>
+        <td class="p-3 text-center"></td>
       </tr>
-    `).join('') : '<tr><td colspan="5" class="p-4 text-center text-neutral-400">لا توجد قيود مالية</td></tr>';
+    `).join('') : '<tr><td colspan="6" class="p-4 text-center text-neutral-400">لا توجد قيود مالية</td></tr>';
+    lBody.querySelectorAll('tr').forEach((row, index) => {
+      const entry = ledger[index];
+      if (entry) addRowActions(row, [
+        { label: 'عرض', tone: 'primary', action: () => showRecordDetails('تفاصيل القيد المالي', [
+          ['التاريخ', new Date(entry.created_at).toLocaleString('ar-EG')],
+          ['النوع', entry.entry_type === 'credit' ? 'إيداع' : 'خصم'],
+          ['المبلغ', `${entry.amount} ج.م`], ['الرصيد بعد القيد', `${entry.balance_after} ج.م`],
+          ['البيان', entry.description || '-']
+        ]) }
+      ]);
+    });
 
     switchCompanyDetailTab('vehicles');
     if (window.lucide) window.lucide.createIcons();
   } catch (err) {
     console.error('Open Company View Error:', err);
+    document.getElementById('company-detail-loading').classList.add('hidden');
+    const error = document.getElementById('company-detail-error');
+    error.textContent = err.message || 'تعذر تحميل بيانات الشركة';
+    error.classList.remove('hidden');
   }
 }
 
 function closeCompanyView() {
-  currentViewedCompanyId = null;
-  const listEl = document.getElementById('sa-companies-list-view');
-  const detailEl = document.getElementById('sa-company-detail-view');
-  if (listEl) listEl.classList.remove('hidden');
-  if (detailEl) detailEl.classList.add('hidden');
+  window.location.assign('/dashboard');
 }
 
 function switchCompanyDetailTab(tabKey) {
@@ -471,26 +625,6 @@ function switchCompanyDetailTab(tabKey) {
   const content = document.getElementById(`cd-content-${tabKey}`);
   if (btn) btn.className = 'cd-tab-btn px-4 py-2 text-xs font-bold border-b-2 border-[#0047AB] text-[#0047AB] whitespace-nowrap';
   if (content) content.classList.remove('hidden');
-}
-
-async function toggleCompanyStatus(id, currentStatus) {
-  const newStatus = currentStatus === 'active' ? 'suspended' : 'active';
-  if (!confirm(`هل أنت متأكد من تغيير حالة الشركة إلى (${newStatus === 'active' ? 'نشط' : 'موقوف'})؟`)) return;
-
-  const res = await authFetch(`${API_BASE}/super-admin/companies/${id}`, {
-    method: 'PATCH',
-    body: JSON.stringify({ status: newStatus })
-  });
-
-  if (res.success) {
-    loadSuperAdminCompanies();
-    loadSuperAdminDashboard();
-    if (currentViewedCompanyId === Number(id)) {
-      openCompanyView(id);
-    }
-  } else {
-    alert(res.message);
-  }
 }
 
 function openDepositModal(companyId, companyName) {
@@ -599,6 +733,16 @@ async function loadSuperAdminStations() {
           <span class="text-neutral-500">المبيعات: <strong class="text-[#0047AB]">${Number(st.total_station_sales).toLocaleString('en-US')} ج.م</strong></span>
         </div>
       `;
+      addCardActions(card, [
+        { label: 'عرض', tone: 'primary', action: () => showRecordDetails(`المحطة ${st.name}`, [
+          ['اسم المحطة', st.name], ['الكود', st.code], ['المدينة', st.city],
+          ['العنوان', st.address || '-'], ['الإحداثيات', `${st.latitude}, ${st.longitude}`],
+          ['نطاق التحقق', `${st.geofence_radius_meters} متر`],
+          ['الحالة', st.status === 'active' ? 'نشطة' : 'متوقفة'],
+          ['العمال المرتبطون', st.attendants_count], ['إجمالي المبيعات', `${st.total_station_sales || 0} ج.م`]
+        ]) },
+        { label: 'تعديل', tone: 'neutral', action: () => openRecordEditModal('station', st) }
+      ]);
       grid.appendChild(card);
     });
 
@@ -662,6 +806,7 @@ async function loadSuperAdminFuel() {
     const res = await authFetch(`${API_BASE}/super-admin/fuel-types`);
     if (!res.success) return;
 
+    adminFuelOptions = res.data.fuels;
     const grid = document.getElementById('sa-fuel-types-grid');
     grid.innerHTML = '';
 
@@ -676,10 +821,13 @@ async function loadSuperAdminFuel() {
         <div class="text-3xl font-black text-[#0047AB] font-mono">
           ${Number(f.price_per_liter).toFixed(2)} <span class="text-xs font-normal text-neutral-500">ج.م / لتر</span>
         </div>
-        <button onclick="promptUpdateFuelPrice(${f.id}, '${f.name}', ${f.price_per_liter})" class="w-full bg-neutral-100 hover:bg-neutral-900 hover:text-white text-neutral-900 py-1.5 rounded-xl text-xs font-bold border border-neutral-200 transition">
-          تعديل السعر الرسمي
-        </button>
       `;
+      addCardActions(card, [
+        { label: 'عرض', tone: 'primary', action: () => showRecordDetails(`سعر ${f.name}`, [
+          ['نوع الوقود', f.name], ['الكود', f.code], ['السعر الحالي', `${Number(f.price_per_liter).toFixed(2)} ج.م / لتر`]
+        ]) },
+        { label: 'تعديل السعر', tone: 'neutral', action: () => openRecordEditModal('fuel', f) }
+      ]);
       grid.appendChild(card);
     });
 
@@ -692,34 +840,21 @@ async function loadSuperAdminFuel() {
         <td class="py-2 text-[#0047AB] font-mono font-bold">${Number(h.price_per_liter).toFixed(2)} ج.م</td>
         <td class="py-2 text-[11px] text-neutral-500">${new Date(h.effective_from).toLocaleString('ar-EG')}</td>
         <td class="py-2 text-[11px] text-neutral-700">${h.changed_by_name || 'المدير التنفيذي'}</td>
+        <td class="py-2 text-center"></td>
       `;
+      addRowActions(tr, [{
+        label: 'عرض',
+        tone: 'primary',
+        action: () => showRecordDetails(`تغيير سعر ${h.fuel_name}`, [
+          ['نوع الوقود', h.fuel_name], ['السعر', `${Number(h.price_per_liter).toFixed(2)} ج.م / لتر`],
+          ['ساري من', new Date(h.effective_from).toLocaleString('ar-EG')],
+          ['تم التعديل بواسطة', h.changed_by_name || 'المدير التنفيذي']
+        ])
+      }]);
       hTable.appendChild(tr);
     });
   } catch (err) {
     console.error('Load Fuel Error:', err);
-  }
-}
-
-async function promptUpdateFuelPrice(fuelId, fuelName, currentPrice) {
-  const newPriceStr = prompt(`أدخل السعر الرسمي الجديد للتر لـ (${fuelName}):`, currentPrice);
-  if (!newPriceStr) return;
-
-  const newPrice = parseFloat(newPriceStr);
-  if (isNaN(newPrice) || newPrice <= 0) {
-    alert('يرجى إدخال سعر صحيح');
-    return;
-  }
-
-  const res = await authFetch(`${API_BASE}/super-admin/fuel-types/${fuelId}`, {
-    method: 'PUT',
-    body: JSON.stringify({ price_per_liter: newPrice })
-  });
-
-  if (res.success) {
-    alert(res.message);
-    loadSuperAdminFuel();
-  } else {
-    alert(res.message);
   }
 }
 
@@ -759,7 +894,20 @@ async function loadSuperAdminTransactions(flaggedOnly = false) {
             ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300" title="${tx.flag_reason}">خارج النطاق ⚠️ (${Math.round(tx.distance_to_station_meters)}م)</span>` 
             : `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-neutral-900 text-white">مطابق ✓ (${Math.round(tx.distance_to_station_meters || 10)}م)</span>`}
         </td>
+        <td class="p-2 text-center"></td>
       `;
+      addRowActions(tr, [{
+        label: 'عرض',
+        tone: 'primary',
+        action: () => showRecordDetails(`عملية ${tx.transaction_code}`, [
+          ['كود العملية', tx.transaction_code], ['التاريخ', new Date(tx.created_at).toLocaleString('ar-EG')],
+          ['الشركة', tx.company_name], ['المركبة', `${tx.plate_number} - ${tx.vehicle_model}`],
+          ['المحطة', tx.station_name], ['العامل', tx.attendant_name], ['السائق', tx.driver_name],
+          ['الوقود', tx.fuel_type_name], ['الكمية', `${tx.liters} لتر`],
+          ['الإجمالي', `${tx.total_amount} ج.م`],
+          ['حالة النطاق', tx.is_flagged ? `تنبيه: ${tx.flag_reason || 'خارج النطاق'}` : 'مطابق']
+        ])
+      }]);
       tbody.appendChild(tr);
     });
   } catch (err) {
@@ -824,6 +972,7 @@ async function loadCompanyFuelTypes() {
       throw new Error(res.message || 'تعذر تحميل أنواع الوقود');
     }
 
+    companyFuelOptions = res.data;
     select.replaceChildren();
     const prompt = document.createElement('option');
     prompt.value = '';
@@ -874,21 +1023,26 @@ async function loadCompanyVehicles() {
                  <span>${v.tag_uid}</span>
                </div>
                <span class="text-[9px] text-neutral-500">NTAG 424 DNA مشفر</span>`
-            : `<button onclick="openPairNfcModal(${v.id}, '${v.plate_number}')" class="text-xs text-[#0047AB] font-bold hover:underline">
-                 + ربط كارت NFC
-               </button>`
+            : `<span class="text-xs text-neutral-500">غير مربوط</span>`
           }
         </td>
         <td class="p-3.5 font-mono text-neutral-700">${Number(v.max_liters_per_tx)} لتر</td>
         <td class="p-3.5 font-mono text-neutral-700">${Number(v.daily_limit_liters)} لتر</td>
         <td class="p-3.5 font-mono text-neutral-700">${Number(v.monthly_limit_liters)} لتر</td>
         <td class="p-3.5 font-mono font-bold text-amber-700">${Number(v.consumed_month_liters).toFixed(1)} لتر</td>
-        <td class="p-3.5 text-center">
-          <button onclick="openPairNfcModal(${v.id}, '${v.plate_number}')" class="bg-neutral-900 hover:bg-[#0047AB] text-white px-2.5 py-1 rounded-lg text-xs font-bold transition">
-            تحديث الـ NFC
-          </button>
-        </td>
+        <td class="p-2 text-center"></td>
       `;
+      addRowActions(tr, [
+        { label: 'عرض', tone: 'primary', action: () => showRecordDetails(`المركبة ${v.plate_number}`, [
+          ['رقم اللوحة', v.plate_number], ['الموديل', v.model], ['الوقود', v.fuel_name],
+          ['السعر للتر', `${v.price_per_liter} ج.م`], ['NFC', v.tag_uid || 'غير مربوط'],
+          ['حد العملية', `${v.max_liters_per_tx} لتر`], ['الحد اليومي', `${v.daily_limit_liters} لتر`],
+          ['الحد الشهري', `${v.monthly_limit_liters} لتر`], ['استهلاك الشهر', `${v.consumed_month_liters} لتر`],
+          ['الحالة', v.status === 'active' ? 'نشطة' : 'موقوفة']
+        ]) },
+        { label: 'تعديل', tone: 'neutral', action: () => openRecordEditModal('companyVehicle', v) },
+        { label: v.tag_uid ? 'تحديث NFC' : 'ربط NFC', tone: 'neutral', action: () => openPairNfcModal(v.id, v.plate_number) }
+      ]);
       tbody.appendChild(tr);
     });
 
@@ -990,12 +1144,18 @@ async function loadCompanyDrivers() {
             : `<span class="text-neutral-600 text-xs">متاح لكافة سيارات الشركة</span>`}
         </td>
         <td class="p-3.5 font-mono font-bold text-neutral-900">${d.total_trips || 0}</td>
-        <td class="p-3.5 text-center">
-          <button onclick="promptResetDriverPin(${d.id}, '${d.name}')" class="bg-neutral-100 hover:bg-neutral-900 hover:text-white text-neutral-900 px-2.5 py-1 rounded-lg text-xs font-bold border border-neutral-200 transition">
-            إعادة تعيين PIN
-          </button>
-        </td>
+        <td class="p-2 text-center"></td>
       `;
+      addRowActions(tr, [
+        { label: 'عرض', tone: 'primary', action: () => showRecordDetails(`السائق ${d.name}`, [
+          ['الاسم', d.name], ['الهاتف', d.phone || '-'], ['الرقم القومي', d.national_id || '-'],
+          ['الحالة', d.is_locked ? `مقفل حتى ${new Date(d.locked_until).toLocaleString('ar-EG')}` : (d.status === 'active' ? 'نشط' : 'موقوف')],
+          ['المركبات المسموح بها', d.whitelisted_vehicle_ids.length ? d.whitelisted_vehicle_ids.join('، ') : 'كل مركبات الشركة'],
+          ['عدد الرحلات', d.total_trips || 0]
+        ]) },
+        { label: 'تعديل', tone: 'neutral', action: () => openRecordEditModal('companyDriver', d) },
+        { label: 'تغيير PIN', tone: 'neutral', action: () => openRecordEditModal('driverPin', d) }
+      ]);
       tbody.appendChild(tr);
     });
   } catch (err) {
@@ -1027,28 +1187,6 @@ async function submitAddDriver(e) {
   }
 }
 
-async function promptResetDriverPin(driverId, driverName) {
-  const newPin = prompt(`أدخل كود الـ PIN السري الجديد (4 إلى 6 أرقام) للسائق (${driverName}):`);
-  if (!newPin) return;
-
-  if (!/^\d{4,6}$/.test(newPin)) {
-    alert('كود PIN يجب أن يتكون من 4 إلى 6 أرقام فقط');
-    return;
-  }
-
-  const res = await authFetch(`${API_BASE}/company/drivers/${driverId}/reset-pin`, {
-    method: 'PATCH',
-    body: JSON.stringify({ pin: newPin })
-  });
-
-  if (res.success) {
-    alert(res.message);
-    loadCompanyDrivers();
-  } else {
-    alert(res.message);
-  }
-}
-
 async function loadCompanyTransactions() {
   try {
     const res = await authFetch(`${API_BASE}/company/transactions`);
@@ -1070,7 +1208,19 @@ async function loadCompanyTransactions() {
         <td class="p-3 font-mono font-bold text-neutral-900">${Number(tx.liters).toFixed(1)} L</td>
         <td class="p-3 font-mono text-neutral-500">${Number(tx.unit_price).toFixed(2)} ج.م</td>
         <td class="p-3 font-mono font-bold text-neutral-900">${Number(tx.total_amount).toFixed(2)} ج.م</td>
+        <td class="p-2 text-center"></td>
       `;
+      addRowActions(tr, [{
+        label: 'عرض',
+        tone: 'primary',
+        action: () => showRecordDetails(`عملية ${tx.transaction_code}`, [
+          ['كود العملية', tx.transaction_code], ['التاريخ', new Date(tx.created_at).toLocaleString('ar-EG')],
+          ['المحطة', tx.station_name], ['المركبة', `${tx.plate_number} - ${tx.vehicle_model}`],
+          ['السائق', tx.driver_name], ['الوقود', tx.fuel_type_name],
+          ['الكمية', `${tx.liters} لتر`], ['سعر اللتر', `${tx.unit_price} ج.م`],
+          ['الإجمالي', `${tx.total_amount} ج.م`]
+        ])
+      }]);
       tbody.appendChild(tr);
     });
   } catch (err) {
@@ -1104,7 +1254,18 @@ async function loadCompanyLedger() {
         </td>
         <td class="p-3.5 text-neutral-700 text-xs">${l.description}</td>
         <td class="p-3.5 font-mono text-[11px] text-neutral-500">${l.transaction_code || '-'}</td>
+        <td class="p-2 text-center"></td>
       `;
+      addRowActions(tr, [{
+        label: 'عرض',
+        tone: 'primary',
+        action: () => showRecordDetails('تفاصيل القيد المالي', [
+          ['التاريخ', new Date(l.created_at).toLocaleString('ar-EG')],
+          ['النوع', l.entry_type === 'credit' ? 'إيداع / شحن رصيد' : 'خصم تموين وقود'],
+          ['المبلغ', `${l.amount} ج.م`], ['الرصيد بعد القيد', `${l.balance_after} ج.م`],
+          ['البيان', l.description || '-'], ['المرجع', l.transaction_code || '-']
+        ])
+      }]);
       tbody.appendChild(tr);
     });
   } catch (err) {
@@ -1546,9 +1707,341 @@ function closePosReceipt() {
   resetPosScanner();
 }
 
+function printPosReceipt() {
+  const receipt = document.getElementById('pos-receipt-modal');
+  if (!receipt || receipt.classList.contains('hidden')) return;
+
+  document.body.classList.add('printing-pos-receipt');
+  window.addEventListener('afterprint', () => {
+    document.body.classList.remove('printing-pos-receipt');
+  }, { once: true });
+  window.print();
+}
+
 // ----------------------------------------------------
 // MODAL HELPERS
 // ----------------------------------------------------
+function createActionButton(label, tone, action) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  const icon = label === 'حذف'
+    ? 'fa-trash-can'
+    : label === 'عرض'
+      ? 'fa-eye'
+      : label === 'تعطيل'
+        ? 'fa-ban'
+        : label === 'تفعيل'
+          ? 'fa-circle-check'
+          : label.startsWith('تعديل')
+            ? 'fa-pen-to-square'
+            : null;
+
+  if (icon) {
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    button.innerHTML = `<i class="fa-solid ${icon}" aria-hidden="true"></i>`;
+    button.className = label === 'حذف'
+      ? 'inline-flex h-8 w-8 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-700 transition hover:bg-red-600 hover:text-white'
+      : label === 'عرض'
+        ? 'inline-flex h-8 w-8 items-center justify-center rounded-lg border border-neutral-200 bg-white text-neutral-700 transition hover:border-[#0047AB] hover:text-[#0047AB]'
+        : label === 'تعطيل'
+          ? 'inline-flex h-8 w-8 items-center justify-center rounded-lg border border-amber-200 bg-amber-50 text-amber-700 transition hover:bg-amber-600 hover:text-white'
+          : label === 'تفعيل'
+            ? 'inline-flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 transition hover:bg-emerald-600 hover:text-white'
+            : 'inline-flex h-8 w-8 items-center justify-center rounded-lg border border-blue-200 bg-blue-50 text-[#0047AB] transition hover:bg-[#0047AB] hover:text-white';
+  } else {
+    button.textContent = label;
+    button.className = tone === 'primary'
+      ? 'px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-[#0047AB] text-[#0047AB] hover:text-white border border-blue-200 text-[11px] font-bold transition'
+      : 'px-2.5 py-1 rounded-lg bg-neutral-100 hover:bg-neutral-900 text-neutral-800 hover:text-white border border-neutral-200 text-[11px] font-bold transition';
+  }
+
+  button.addEventListener('click', event => {
+    event.stopPropagation();
+    action();
+  });
+  return button;
+}
+
+function addRowActions(row, actions) {
+  let cell = row.lastElementChild;
+  if (!cell || cell.tagName !== 'TD') {
+    cell = document.createElement('td');
+    row.appendChild(cell);
+  }
+  cell.className = 'p-2 text-center';
+  const actionList = document.createElement('div');
+  actionList.className = 'inline-flex flex-wrap items-center justify-center gap-1.5';
+  actions.forEach(({ label, tone, action }) => {
+    actionList.appendChild(createActionButton(label, tone, action));
+  });
+  cell.replaceChildren(actionList);
+}
+
+function addCardActions(card, actions) {
+  const footer = document.createElement('div');
+  footer.className = 'flex flex-wrap gap-2 border-t border-neutral-200 pt-3';
+  actions.forEach(({ label, tone, action }) => {
+    footer.appendChild(createActionButton(label, tone, action));
+  });
+  card.appendChild(footer);
+}
+
+function showRecordDetails(title, fields) {
+  document.getElementById('record-details-title').textContent = title;
+  const container = document.getElementById('record-details-fields');
+  container.replaceChildren();
+
+  fields.forEach(([label, value]) => {
+    const item = document.createElement('div');
+    item.className = 'rounded-xl border border-neutral-200 bg-neutral-50 p-3';
+    const term = document.createElement('dt');
+    term.className = 'text-[11px] font-bold text-neutral-500';
+    term.textContent = label;
+    const description = document.createElement('dd');
+    description.className = 'mt-1 break-words text-sm font-bold text-neutral-900';
+    description.textContent = value === null || value === undefined || value === '' ? '-' : String(value);
+    item.append(term, description);
+    container.appendChild(item);
+  });
+
+  openModal('modal-record-details');
+}
+
+function getEditFields(kind, record) {
+  const statusOptions = [
+    { value: 'active', label: 'نشط' },
+    { value: 'suspended', label: 'موقوف' }
+  ];
+  const stationStatusOptions = [
+    { value: 'active', label: 'نشط' },
+    { value: 'inactive', label: 'غير نشط' },
+    { value: 'suspended', label: 'موقوف' }
+  ];
+  const numericField = (name, label, value, min = '0', step = '1') => ({
+    name, label, value, type: 'number', min, step
+  });
+  const statusField = (value, options = statusOptions) => ({
+    name: 'status', label: 'الحالة', value, type: 'select', options
+  });
+
+  if (kind === 'company') {
+    return [
+      {
+        name: 'billing_type',
+        label: 'نظام المحاسبة',
+        value: record.billing_type,
+        type: 'select',
+        options: [
+          { value: 'prepaid', label: 'مسبق الدفع' },
+          { value: 'postpaid', label: 'آجل' }
+        ]
+      },
+      numericField('credit_limit', 'الحد الائتماني (ج.م)', record.credit_limit, '0', '0.01'),
+      statusField(record.status)
+    ];
+  }
+  if (kind === 'station') {
+    return [
+      { name: 'name', label: 'اسم المحطة', value: record.name, required: true },
+      { name: 'city', label: 'المدينة', value: record.city || '' },
+      { name: 'address', label: 'العنوان', value: record.address || '' },
+      numericField('latitude', 'خط العرض', record.latitude, '-90', '0.000001'),
+      numericField('longitude', 'خط الطول', record.longitude, '-180', '0.000001'),
+      numericField('geofence_radius_meters', 'نطاق الموقع (متر)', record.geofence_radius_meters, '1'),
+      statusField(record.status, stationStatusOptions)
+    ];
+  }
+  if (kind === 'fuel') {
+    return [numericField('price_per_liter', 'السعر لكل لتر (ج.م)', record.price_per_liter, '0.5', '0.01')];
+  }
+  if (kind === 'companyVehicle' || kind === 'adminVehicle') {
+    const fuelOptions = kind === 'adminVehicle' ? adminFuelOptions : companyFuelOptions;
+    const fields = [
+      { name: 'model', label: 'موديل المركبة', value: record.model, required: true },
+      {
+        name: 'fuel_type_id',
+        label: 'نوع الوقود',
+        value: record.fuel_type_id,
+        type: 'select',
+        required: true,
+        options: fuelOptions.map(fuel => ({ value: fuel.id, label: fuel.name }))
+      },
+      numericField('max_liters_per_tx', 'حد العملية (لتر)', record.max_liters_per_tx, '0.5', '0.5'),
+      numericField('daily_limit_liters', 'الحد اليومي (لتر)', record.daily_limit_liters),
+      numericField('monthly_limit_liters', 'الحد الشهري (لتر)', record.monthly_limit_liters),
+      statusField(record.status)
+    ];
+    if (kind === 'adminVehicle') {
+      fields.unshift({ name: 'plate_number', label: 'رقم اللوحة', value: record.plate_number, required: true });
+    }
+    return fields;
+  }
+  if (kind === 'companyDriver' || kind === 'adminDriver') {
+    return [
+      { name: 'name', label: 'اسم السائق', value: record.name, required: true },
+      { name: 'phone', label: 'رقم الهاتف', value: record.phone || '' },
+      { name: 'national_id', label: 'الرقم القومي', value: record.national_id || '' },
+      statusField(record.status || 'active')
+    ];
+  }
+  if (kind === 'driverPin') {
+    return [{
+      name: 'pin',
+      label: 'PIN جديد (4 إلى 6 أرقام)',
+      type: 'password',
+      required: true,
+      minLength: 4,
+      maxLength: 6,
+      pattern: '[0-9]{4,6}',
+      autocomplete: 'new-password'
+    }];
+  }
+  return [];
+}
+
+async function openRecordEditModal(kind, record) {
+  if (kind === 'companyVehicle' && companyFuelOptions.length === 0) {
+    await loadCompanyFuelTypes();
+    if (companyFuelOptions.length === 0) {
+      alert('تعذر تحميل أنواع الوقود، أعد المحاولة بعد تحديث الصفحة');
+      return;
+    }
+  }
+  if (kind === 'adminVehicle' && adminFuelOptions.length === 0) {
+    const response = await authFetch(`${API_BASE}/super-admin/fuel-types`);
+    if (!response.success) {
+      alert(response.message || 'تعذر تحميل أنواع الوقود للتعديل');
+      return;
+    }
+    adminFuelOptions = response.data.fuels;
+  }
+
+  const titles = {
+    company: 'تعديل إعدادات الشركة',
+    station: 'تعديل بيانات المحطة',
+    fuel: `تعديل سعر ${record.name}`,
+    companyVehicle: `تعديل المركبة ${record.plate_number}`,
+    adminVehicle: `تعديل المركبة ${record.plate_number}`,
+    companyDriver: `تعديل بيانات السائق ${record.name}`,
+    adminDriver: `تعديل بيانات السائق ${record.name}`,
+    driverPin: `تغيير PIN للسائق ${record.name}`
+  };
+  const fields = getEditFields(kind, record);
+  if (fields.length === 0) return;
+
+  activeEditRecord = { kind, id: record.id, record };
+  document.getElementById('record-edit-title').textContent = titles[kind];
+  const container = document.getElementById('record-edit-fields');
+  container.replaceChildren();
+
+  fields.forEach(field => {
+    const wrapper = document.createElement('div');
+    wrapper.className = field.name === 'address' ? 'sm:col-span-2' : '';
+    const label = document.createElement('label');
+    label.className = 'mb-1.5 block text-xs font-bold text-neutral-700';
+    label.textContent = field.label;
+
+    let input;
+    if (field.type === 'select') {
+      input = document.createElement('select');
+      field.options.forEach(option => {
+        const element = document.createElement('option');
+        element.value = String(option.value);
+        element.textContent = option.label;
+        input.appendChild(element);
+      });
+    } else {
+      input = document.createElement('input');
+      input.type = field.type || 'text';
+      if (field.min !== undefined) input.min = field.min;
+      if (field.step !== undefined) input.step = field.step;
+      if (field.minLength !== undefined) input.minLength = field.minLength;
+      if (field.maxLength !== undefined) input.maxLength = field.maxLength;
+      if (field.pattern) input.pattern = field.pattern;
+      if (field.autocomplete) input.autocomplete = field.autocomplete;
+    }
+    input.name = field.name;
+    input.required = Boolean(field.required);
+    input.value = field.value === null || field.value === undefined ? '' : String(field.value);
+    input.className = 'w-full rounded-xl border border-neutral-300 bg-neutral-50 px-3 py-2.5 text-sm text-neutral-900';
+    label.htmlFor = `record-edit-${field.name}`;
+    input.id = label.htmlFor;
+    wrapper.append(label, input);
+    container.appendChild(wrapper);
+  });
+
+  const error = document.getElementById('record-edit-error');
+  error.textContent = '';
+  error.classList.add('hidden');
+  document.getElementById('record-edit-form').onsubmit = submitRecordEdit;
+  openModal('modal-record-edit');
+  container.querySelector('input, select')?.focus();
+}
+
+async function submitRecordEdit(event) {
+  event.preventDefault();
+  if (!activeEditRecord) return;
+
+  const edit = activeEditRecord;
+  const formData = new FormData(event.currentTarget);
+  const payload = Object.fromEntries(formData.entries());
+  for (const key of ['credit_limit', 'latitude', 'longitude', 'geofence_radius_meters',
+    'price_per_liter', 'fuel_type_id', 'max_liters_per_tx', 'daily_limit_liters', 'monthly_limit_liters']) {
+    if (payload[key] !== undefined && payload[key] !== '') payload[key] = Number(payload[key]);
+  }
+
+  const routes = {
+    company: { url: `/super-admin/companies/${edit.id}`, method: 'PATCH' },
+    station: { url: `/super-admin/stations/${edit.id}`, method: 'PATCH' },
+    fuel: { url: `/super-admin/fuel-types/${edit.id}`, method: 'PUT' },
+    companyVehicle: { url: `/company/vehicles/${edit.id}`, method: 'PATCH' },
+    adminVehicle: { url: `/super-admin/vehicles/${edit.id}`, method: 'PATCH' },
+    companyDriver: { url: `/company/drivers/${edit.id}`, method: 'PATCH' },
+    adminDriver: { url: `/super-admin/drivers/${edit.id}`, method: 'PATCH' },
+    driverPin: { url: `/company/drivers/${edit.id}/reset-pin`, method: 'PATCH' }
+  };
+  const error = document.getElementById('record-edit-error');
+  const submitButton = event.currentTarget.querySelector('button[type="submit"]');
+  submitButton.disabled = true;
+  submitButton.textContent = 'جارٍ الحفظ...';
+  error.classList.add('hidden');
+
+  try {
+    const route = routes[edit.kind];
+    const response = await authFetch(`${API_BASE}${route.url}`, {
+      method: route.method,
+      body: JSON.stringify(payload)
+    });
+    if (!response.success) {
+      throw new Error(response.message || 'تعذر حفظ التعديلات');
+    }
+
+    closeModal('modal-record-edit');
+    alert(response.message || 'تم حفظ التعديلات');
+    if (edit.kind === 'company') {
+      await Promise.all([loadSuperAdminCompanies(), loadSuperAdminDashboard()]);
+      if (currentViewedCompanyId === Number(edit.id)) await openCompanyView(edit.id);
+    } else if (edit.kind === 'station') {
+      await Promise.all([loadSuperAdminStations(), loadSuperAdminDashboard()]);
+    } else if (edit.kind === 'fuel') {
+      await loadSuperAdminFuel();
+    } else if (edit.kind === 'companyVehicle' || edit.kind === 'companyDriver') {
+      await Promise.all([loadCompanyDashboard(), edit.kind === 'companyVehicle' ? loadCompanyVehicles() : loadCompanyDrivers()]);
+    } else if (edit.kind === 'adminVehicle' || edit.kind === 'adminDriver') {
+      if (currentViewedCompanyId) await openCompanyView(currentViewedCompanyId);
+    } else if (edit.kind === 'driverPin') {
+      await loadCompanyDrivers();
+    }
+  } catch (requestError) {
+    error.textContent = requestError.message || 'تعذر حفظ التعديلات';
+    error.classList.remove('hidden');
+  } finally {
+    submitButton.disabled = false;
+    submitButton.textContent = 'حفظ التعديلات';
+  }
+}
+
 function openModal(id) {
   const m = document.getElementById(id);
   if (m) {

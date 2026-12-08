@@ -75,26 +75,6 @@
         </button>
       </form>
 
-      @if(app()->environment('local', 'testing'))
-      <div class="pt-4 border-t border-neutral-100 space-y-2.5">
-        <span class="text-[11px] font-bold text-neutral-400 block">دخول سريع للتجربة:</span>
-        <div class="grid grid-cols-2 gap-2 text-xs">
-          <button type="button" onclick="quickLogin('admin', 'admin123')" class="py-2 px-3 rounded-xl bg-neutral-50 hover:bg-neutral-900 hover:text-white border border-neutral-200 font-bold text-neutral-800 transition">
-            صاحب النظام
-          </button>
-          <button type="button" onclick="quickLogin('alnoor_admin', 'password123')" class="py-2 px-3 rounded-xl bg-neutral-50 hover:bg-[#0047AB] hover:text-white border border-neutral-200 font-bold text-neutral-800 transition">
-            شركة النور
-          </button>
-          <button type="button" onclick="quickLogin('orascom_admin', 'password123')" class="py-2 px-3 rounded-xl bg-neutral-50 hover:bg-amber-600 hover:text-white border border-neutral-200 font-bold text-neutral-800 transition">
-            أوراسكوم (آجل)
-          </button>
-          <button type="button" onclick="quickLogin('attendant_tagamoa', 'station123')" class="py-2 px-3 rounded-xl bg-neutral-50 hover:bg-neutral-900 hover:text-white border border-neutral-200 font-bold text-neutral-800 transition">
-            عامل المحطة (POS)
-          </button>
-        </div>
-        @endif
-      </div>
-
     </div>
   </main>
 
@@ -201,11 +181,6 @@
       executeLogin(username, password);
     }
 
-    function quickLogin(username, password) {
-      document.getElementById('username').value = username;
-      document.getElementById('password').value = password;
-      executeLogin(username, password);
-    }
   </script>
 </body>
 </html>

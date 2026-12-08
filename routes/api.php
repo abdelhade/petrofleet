@@ -58,9 +58,12 @@ Route::prefix('v1')->group(function () {
         Route::middleware(['role:super_admin', 'permission:admin.manage'])->prefix('super-admin')->group(function () {
             Route::get('/dashboard', [SuperAdminController::class, 'dashboard']);
             Route::get('/companies', [SuperAdminController::class, 'companies']);
+            Route::get('/companies/archived', [SuperAdminController::class, 'archivedCompanies']);
             Route::get('/companies/{id}', [SuperAdminController::class, 'showCompany']);
             Route::post('/companies', [SuperAdminController::class, 'storeCompany']);
             Route::patch('/companies/{id}', [SuperAdminController::class, 'updateCompany']);
+            Route::delete('/companies/{id}', [SuperAdminController::class, 'archiveCompany']);
+            Route::post('/companies/{id}/restore', [SuperAdminController::class, 'restoreCompany']);
             Route::post('/companies/{id}/deposit', [SuperAdminController::class, 'deposit']);
 
             Route::get('/stations', [SuperAdminController::class, 'stations']);

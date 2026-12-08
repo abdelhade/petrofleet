@@ -806,6 +806,17 @@ function closeWorkerReceipt() {
   resetWorkerIdentify();
 }
 
+function printWorkerReceipt() {
+  const receipt = document.getElementById('wa-receipt-modal');
+  if (!receipt || receipt.classList.contains('hidden')) return;
+
+  document.body.classList.add('printing-pos-receipt');
+  window.addEventListener('afterprint', () => {
+    document.body.classList.remove('printing-pos-receipt');
+  }, { once: true });
+  window.print();
+}
+
 // ----------------------------------------------------
 // HISTORY & NAVIGATION
 // ----------------------------------------------------
