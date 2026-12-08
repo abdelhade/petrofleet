@@ -966,6 +966,14 @@ class FuelingController extends Controller
         $fuelType = $vehicle->fuelType;
         $station = Station::find($stationId);
 
+        if (! $company) {
+            return response()->json([
+                'success' => false,
+                'code' => 'COMPANY_INACTIVE',
+                'message' => 'الشركة المالكة للمركبة مؤرشفة أو غير متاحة',
+            ], 403);
+        }
+
         $location = $this->resolveFuelingLocation($request, $station);
         if ($location instanceof JsonResponse) {
             return $location;

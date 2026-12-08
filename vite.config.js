@@ -10,6 +10,7 @@ export default defineConfig({
                 'resources/css/admin-crud.css',
                 'resources/js/app.js',
                 'resources/js/admin-crud-bootstrap.js',
+                'resources/js/admin-dashboard.js',
             ],
             refresh: true,
         }),

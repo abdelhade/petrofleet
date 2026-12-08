@@ -10,10 +10,10 @@
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <link rel="stylesheet" href="/style.css">
 </head>
-<body class="bg-neutral-50 text-neutral-900 min-h-screen flex flex-col selection:bg-[#0047AB] selection:text-white">
+<body data-company-id="{{ $companyId ?? '' }}" class="dashboard-page bg-neutral-50 text-neutral-900 min-h-screen flex flex-col selection:bg-[#0047AB] selection:text-white">
 
   <!-- MINIMAL TOP NAVBAR -->
-  <header class="bg-white border-b border-neutral-200 sticky top-0 z-50">
+  <header class="dashboard-topbar bg-white border-b border-neutral-200 sticky top-0 z-50">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
       
       <!-- Brand -->
@@ -29,6 +29,13 @@
 
       <!-- Minimal Actions -->
       <div class="flex items-center gap-1.5">
+        @if(auth()->user()?->hasRole('super_admin'))
+          <a href="/admin" aria-label="إدارة النظام" title="إدارة النظام"
+            class="inline-flex items-center gap-2 rounded-xl bg-[#0047AB] px-3 py-2 text-white hover:bg-blue-800 transition">
+            <i data-lucide="settings-2" class="w-4 h-4"></i>
+            <span class="hidden sm:inline text-xs font-bold">إدارة النظام</span>
+          </a>
+        @endif
         <a href="/presentation.html" target="_blank" title="العرض التقديمي"
           class="p-2 rounded-xl bg-white hover:bg-neutral-100 text-neutral-700 border border-neutral-200 transition hidden sm:flex">
           <i data-lucide="presentation" class="w-4 h-4 text-[#0047AB]"></i>
@@ -66,7 +73,7 @@
   </div>
 
   <!-- MAIN CONTAINER -->
-  <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-5">
+  <main class="dashboard-content flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-5">
 
     <!-- COMPACT CONTEXT BAR -->
     <div id="user-context-banner" class="bg-neutral-900 text-white px-5 py-3.5 rounded-2xl flex flex-wrap items-center justify-between gap-4">
@@ -94,7 +101,7 @@
     <div id="view-super-admin" class="space-y-5 view-section">
       
       <!-- 4 Clean KPI Cards -->
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <div id="admin-overview-kpis" class="dashboard-kpis grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div class="bg-white border border-neutral-200 rounded-2xl p-4">
           <span class="text-[11px] font-bold text-neutral-500">الشركات</span>
           <div class="text-2xl font-black text-neutral-900 mt-1" id="sa-total-companies">0</div>
@@ -121,7 +128,7 @@
       </div>
 
       <!-- Tabs -->
-      <div class="border-b border-neutral-200 flex gap-2 overflow-x-auto bg-white px-4 pt-1.5 rounded-t-2xl border-x border-t">
+      <div id="admin-main-tabs" class="dashboard-tabs border-b border-neutral-200 flex gap-2 overflow-x-auto bg-white px-4 pt-1.5 rounded-t-2xl border-x border-t">
         <button onclick="switchAdminTab('companies')" id="admin-tab-companies" class="admin-tab-btn px-4 py-2.5 text-xs font-bold border-b-2 border-[#0047AB] text-[#0047AB] whitespace-nowrap">الشركات</button>
         <button onclick="switchAdminTab('stations')" id="admin-tab-stations" class="admin-tab-btn px-4 py-2.5 text-xs font-bold border-b-2 border-transparent text-neutral-500 hover:text-neutral-900 whitespace-nowrap">المحطات والعمال</button>
         <button onclick="switchAdminTab('fuel')" id="admin-tab-fuel" class="admin-tab-btn px-4 py-2.5 text-xs font-bold border-b-2 border-transparent text-neutral-500 hover:text-neutral-900 whitespace-nowrap">أسعار الوقود</button>
@@ -162,13 +169,16 @@
         </div>
 
         <!-- Single Company Detail View -->
-        <div id="sa-company-detail-view" class="space-y-4 hidden">
+        <div id="company-detail-page" class="company-detail-page hidden space-y-4">
+          <div id="company-detail-loading" class="hidden rounded-2xl border border-neutral-200 bg-white p-6 text-center text-sm font-bold text-neutral-500" role="status">جارٍ تحميل بيانات الشركة...</div>
+          <div id="company-detail-error" class="hidden rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-700" role="alert"></div>
+          <div id="sa-company-detail-view" class="space-y-4">
           <!-- Header Bar -->
           <div class="bg-white border border-neutral-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-3">
               <button onclick="closeCompanyView()" class="px-3 py-1.5 rounded-xl bg-neutral-100 hover:bg-neutral-900 hover:text-white text-neutral-800 text-xs font-bold flex items-center gap-1.5 transition">
                 <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
-                <span>الشركات</span>
+                <span>العودة للشركات</span>
               </button>
               <div>
                 <div class="flex items-center gap-2">
@@ -181,13 +191,21 @@
             </div>
 
             <div class="flex items-center gap-2">
-              <button id="cd-btn-toggle" onclick="" class="px-3 py-2 rounded-xl bg-neutral-100 hover:bg-neutral-200 text-neutral-800 text-xs font-bold transition">تغيير الحالة</button>
+              <button id="cd-btn-edit" type="button" aria-label="تعديل الحساب" title="تعديل الحساب" class="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-[#0047AB] transition hover:bg-blue-100">
+                <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
+              </button>
+              <button id="cd-btn-toggle-status" type="button" aria-label="تعطيل الشركة" title="تعطيل الشركة" class="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-700 transition hover:bg-amber-100">
+                <i class="fa-solid fa-ban" aria-hidden="true"></i>
+              </button>
+              <button id="cd-btn-archive" type="button" aria-label="حذف الشركة إلى الأرشيف" title="حذف الشركة إلى الأرشيف" class="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-red-50 text-red-700 transition hover:bg-red-100">
+                <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
+              </button>
               <button id="cd-btn-deposit" onclick="" class="px-3.5 py-2 rounded-xl bg-[#0047AB] hover:bg-neutral-900 text-white text-xs font-bold transition">تغذية رصيد</button>
             </div>
           </div>
 
           <!-- 4 Company KPI Cards -->
-          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div class="dashboard-kpis grid grid-cols-2 lg:grid-cols-4 gap-3.5">
             <div class="bg-white border border-neutral-200 rounded-2xl p-4">
               <span class="text-[11px] font-bold text-neutral-500">الرصيد الحالي</span>
               <div id="cd-balance" class="text-xl font-black text-[#0047AB] font-mono mt-1">0.00 ج.م</div>
@@ -211,7 +229,7 @@
           </div>
 
           <!-- Company Detail Tabs -->
-          <div class="border-b border-neutral-200 flex gap-2 overflow-x-auto bg-white px-4 pt-1.5 rounded-t-2xl border-x border-t">
+          <div class="dashboard-tabs border-b border-neutral-200 flex gap-2 overflow-x-auto bg-white px-4 pt-1.5 rounded-t-2xl border-x border-t">
             <button onclick="switchCompanyDetailTab('vehicles')" id="cd-tab-vehicles" class="cd-tab-btn px-4 py-2 text-xs font-bold border-b-2 border-[#0047AB] text-[#0047AB] whitespace-nowrap">السيارات</button>
             <button onclick="switchCompanyDetailTab('drivers')" id="cd-tab-drivers" class="cd-tab-btn px-4 py-2 text-xs font-bold border-b-2 border-transparent text-neutral-500 hover:text-neutral-900 whitespace-nowrap">السائقون</button>
             <button onclick="switchCompanyDetailTab('transactions')" id="cd-tab-transactions" class="cd-tab-btn px-4 py-2 text-xs font-bold border-b-2 border-transparent text-neutral-500 hover:text-neutral-900 whitespace-nowrap">العمليات</button>
@@ -231,6 +249,7 @@
                     <th class="p-3">يومي</th>
                     <th class="p-3">شهري</th>
                     <th class="p-3">المستهلك</th>
+                    <th class="p-3 text-center">إجراء</th>
                   </tr>
                 </thead>
                 <tbody id="cd-vehicles-body" class="divide-y divide-neutral-200 text-neutral-700"></tbody>
@@ -248,6 +267,7 @@
                     <th class="p-3">الهاتف</th>
                     <th class="p-3">الحالة</th>
                     <th class="p-3">الرحلات</th>
+                    <th class="p-3 text-center">إجراء</th>
                   </tr>
                 </thead>
                 <tbody id="cd-drivers-body" class="divide-y divide-neutral-200 text-neutral-700"></tbody>
@@ -268,6 +288,7 @@
                     <th class="p-3">السائق</th>
                     <th class="p-3">اللترات</th>
                     <th class="p-3">الإجمالي</th>
+                    <th class="p-3 text-center">إجراء</th>
                   </tr>
                 </thead>
                 <tbody id="cd-transactions-body" class="divide-y divide-neutral-200 text-neutral-700"></tbody>
@@ -286,6 +307,7 @@
                     <th class="p-3">المبلغ</th>
                     <th class="p-3">الرصيد بعد</th>
                     <th class="p-3">البيان</th>
+                    <th class="p-3 text-center">إجراء</th>
                   </tr>
                 </thead>
                 <tbody id="cd-ledger-body" class="divide-y divide-neutral-200 text-neutral-700"></tbody>
@@ -328,6 +350,7 @@
                   <th class="pb-2">السعر</th>
                   <th class="pb-2">التاريخ</th>
                   <th class="pb-2">المسؤول</th>
+                  <th class="pb-2 text-center">إجراء</th>
                 </tr>
               </thead>
               <tbody id="sa-fuel-history-table" class="divide-y divide-neutral-100 text-neutral-700"></tbody>
@@ -361,6 +384,7 @@
                   <th class="p-3">اللترات</th>
                   <th class="p-3">الإجمالي</th>
                   <th class="p-3">Geofence</th>
+                  <th class="p-3 text-center">إجراء</th>
                 </tr>
               </thead>
               <tbody id="sa-transactions-table-body" class="divide-y divide-neutral-200 text-neutral-700"></tbody>
@@ -374,7 +398,7 @@
     <!-- VIEW 2: COMPANY ADMIN -->
     <div id="view-company-admin" class="space-y-5 view-section hidden">
       
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <div class="dashboard-kpis grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div class="bg-white border border-neutral-200 rounded-2xl p-4">
           <span class="text-[11px] font-bold text-neutral-500">الرصيد المتاح</span>
           <div id="ca-balance-display" class="text-2xl font-black text-[#0047AB] mt-1">0.00 ج.م</div>
@@ -500,6 +524,7 @@
                   <th class="p-3">اللترات</th>
                   <th class="p-3">السعر</th>
                   <th class="p-3">الإجمالي</th>
+                  <th class="p-3 text-center">إجراء</th>
                 </tr>
               </thead>
               <tbody id="ca-transactions-table-body" class="divide-y divide-neutral-200 text-neutral-700"></tbody>
@@ -529,6 +554,7 @@
                   <th class="p-3">الرصيد بعد</th>
                   <th class="p-3">البيان</th>
                   <th class="p-3">المرجع</th>
+                  <th class="p-3 text-center">إجراء</th>
                 </tr>
               </thead>
               <tbody id="ca-ledger-table-body" class="divide-y divide-neutral-200 text-neutral-700"></tbody>
@@ -717,7 +743,7 @@
 
           <div class="flex gap-2 pt-3">
             <button onclick="closePosReceipt()" class="flex-1 bg-[#0047AB] text-white font-bold py-2.5 rounded-xl text-xs">عملية جديدة</button>
-            <button onclick="window.print()" class="bg-white text-neutral-900 font-bold px-4 py-2.5 rounded-xl text-xs">طباعة</button>
+            <button onclick="printPosReceipt()" class="bg-white text-neutral-900 font-bold px-4 py-2.5 rounded-xl text-xs">طباعة</button>
           </div>
         </div>
 
@@ -989,6 +1015,37 @@
         </div>
       </form>
     </div>
+  </div>
+
+  <div id="modal-record-details" class="modal-layer modal-layer--details fixed inset-0 bg-neutral-900/50 backdrop-blur-sm items-center justify-center p-4 hidden" role="dialog" aria-modal="true" aria-labelledby="record-details-title">
+    <section class="record-modal-panel bg-white border border-neutral-200 rounded-2xl w-full max-w-2xl max-h-[85vh] overflow-y-auto p-5 sm:p-6 space-y-4">
+      <header class="flex items-center justify-between border-b border-neutral-200 pb-3">
+        <h2 id="record-details-title" class="font-black text-neutral-900 text-base"></h2>
+        <button type="button" onclick="closeModal('modal-record-details')" aria-label="إغلاق" class="p-2 rounded-lg text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </header>
+      <dl id="record-details-fields" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></dl>
+    </section>
+  </div>
+
+  <div id="modal-record-edit" class="modal-layer modal-layer--edit fixed inset-0 bg-neutral-900/50 backdrop-blur-sm items-center justify-center p-4 hidden" role="dialog" aria-modal="true" aria-labelledby="record-edit-title">
+    <section class="record-modal-panel bg-white border border-neutral-200 rounded-2xl w-full max-w-xl max-h-[85vh] overflow-y-auto p-5 sm:p-6 space-y-4">
+      <header class="flex items-center justify-between border-b border-neutral-200 pb-3">
+        <h2 id="record-edit-title" class="font-black text-neutral-900 text-base"></h2>
+        <button type="button" onclick="closeModal('modal-record-edit')" aria-label="إغلاق" class="p-2 rounded-lg text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </header>
+      <form id="record-edit-form" class="space-y-4">
+        <div id="record-edit-fields" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+        <p id="record-edit-error" class="hidden rounded-xl bg-red-50 border border-red-200 text-red-700 p-3 text-xs font-bold" role="alert"></p>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('modal-record-edit')" class="px-4 py-2 bg-neutral-100 hover:bg-neutral-200 rounded-xl text-xs font-bold">إلغاء</button>
+          <button type="submit" class="px-4 py-2 bg-[#0047AB] hover:bg-neutral-900 text-white rounded-xl text-xs font-bold">حفظ التعديلات</button>
+        </div>
+      </form>
+    </section>
   </div>
 
   <script src="/app.js"></script>

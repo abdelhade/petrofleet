@@ -7,59 +7,136 @@
   @vite(['resources/css/app.css', 'resources/css/admin-crud.css'])
   @vite(['resources/js/app.js', 'resources/js/admin-crud-bootstrap.js'])
   <link rel="stylesheet" href="/style.css">
+  <script src="https://unpkg.com/lucide@latest"></script>
   <style>
     body{margin:0;background:#f9fafb;font-family:Arial,"Segoe UI",Tahoma,sans-serif;color:#111827}
-    .shell{display:grid;grid-template-columns:240px 1fr;min-height:100vh}
-    aside{background:#111827;color:#fff;padding:20px}
-    aside a{display:block;color:#e5e7eb;text-decoration:none;padding:9px 10px;border-radius:8px;margin:4px 0;font-size:13px}
-    aside a:hover{background:#0047AB;color:#fff}
-    main{padding:24px;min-width:0}
-    .top{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+    .shell{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:100vh}
+    .sidebar{--bs-offcanvas-width:min(280px,85vw);position:sticky;top:0;height:100vh;overflow-y:auto;display:flex;flex-direction:column;padding:18px 12px;background:#fff;border-left:1px solid #e5e7eb}
+    .sidebar.offcanvas-md .sidebar-header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 8px}
+    .sidebar-brand{display:flex;align-items:center;gap:10px;padding:4px 8px;color:#111827;text-decoration:none;font-size:14px;font-weight:900}
+    .sidebar-brand-mark{width:34px;height:34px;display:flex;align-items:center;justify-content:center;border-radius:10px;background:#111827;color:#fff}
+    .sidebar-caption{margin:22px 10px 8px;color:#6b7280;font-size:10px;font-weight:700}
+    .sidebar-nav{display:grid;gap:4px}
+    .sidebar-link{display:flex;align-items:center;gap:10px;padding:10px;border-radius:10px;color:#374151;text-decoration:none;font-size:12px;font-weight:700;white-space:nowrap;transition:background .15s,color .15s}
+    .sidebar-link:hover{background:#f3f4f6;color:#111827}
+    .sidebar-link.is-active{background:#eff6ff;color:#0047AB}
+    .sidebar-link i{width:16px;height:16px;flex:0 0 16px}
+    .sidebar-footer{margin-top:auto;padding-top:12px;border-top:1px solid #e5e7eb}
+    .sidebar-footer form{margin-top:6px}
+    .sidebar-logout{width:100%;text-align:right;background:#f3f4f6;color:#111827}
+    .top-heading{display:flex;align-items:center;gap:10px}
+    .sidebar-toggle{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+    .action-icon-group{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+    .action-icon-button{width:34px;height:34px;padding:0;display:inline-flex;align-items:center;justify-content:center;border:1px solid;border-radius:9px;transition:background .15s,color .15s;cursor:pointer}
+    .action-icon-button--view{background:#fff;border-color:#e5e7eb;color:#374151}
+    .action-icon-button--view:hover{border-color:#0047AB;color:#0047AB}
+    .action-icon-button--edit{background:#eff6ff;border-color:#bfdbfe;color:#0047AB}
+    .action-icon-button--edit:hover{background:#0047AB;color:#fff}
+    .action-icon-button--delete{background:#fef2f2;border-color:#fecaca;color:#b91c1c}
+    .action-icon-button--delete:hover{background:#b91c1c;color:#fff}
+    .action-icon-button--toggle{background:#fffbeb;border-color:#fde68a;color:#b45309}
+    .action-icon-button--toggle:hover{background:#d97706;color:#fff}
+    .action-icon-button--restore{background:#ecfdf5;border-color:#a7f3d0;color:#047857}
+    .action-icon-button--restore:hover{background:#047857;color:#fff}
+    main{width:100%;max-width:1280px;margin:0 auto;padding:24px;min-width:0}
+    .top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
     .card{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:16px}
-    .actions{display:flex;gap:8px}
+    .actions{display:flex;gap:8px;flex-wrap:wrap}
     button,.button{border:0;border-radius:9px;padding:9px 12px;font-weight:700;text-decoration:none;cursor:pointer}
     .primary{background:#0047AB;color:#fff}.dark{background:#111827;color:#fff}.muted{background:#f3f4f6;color:#111827}
-    .table-wrap{overflow:auto} table{width:100%;border-collapse:collapse;font-size:12px} th{background:#111827;color:#fff;text-align:right;padding10px} td{border-bottom:1px solid #e5e7eb;padding10px}
-    .hidden{display:none}.error{color:#b91c1c}.success{color:#047857}.badge{border-radius:999px;padding3px 8px;background:#f3f4f6}
-    @media(max-width:800px){.shell{grid-template-columns:1fr}aside{display:none}}
+    .table-wrap{overflow:auto} table{width:100%;border-collapse:collapse;font-size:12px} th{background:#111827;color:#fff;text-align:right;padding:10px} td{border-bottom:1px solid #e5e7eb;padding:10px}
+    .hidden{display:none}.error{color:#b91c1c}.success{color:#047857}.badge{border-radius:999px;padding:3px 8px;background:#f3f4f6}
+    @media(max-width:767.98px){
+      .shell{display:block}
+      .sidebar{position:fixed;top:0;bottom:0;height:100vh;max-height:100vh;padding:18px 12px;border-left:0;border-right:1px solid #e5e7eb}
+      .sidebar-header{display:flex}
+      .sidebar-caption{margin:12px 10px 8px}
+      .sidebar-nav{grid-template-columns:1fr;overflow:visible;padding-bottom:0}
+      .sidebar-link{min-height:40px;white-space:normal}
+      .sidebar-footer{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:8px;padding-top:8px}
+      .sidebar-footer form{margin:0}
+      .sidebar-logout{width:auto}
+      main{padding:16px}
+    }
+    @media(max-width:640px){
+      main{padding:16px}
+      .top{align-items:flex-start;flex-direction:column}
+      .table-wrap table{min-width:640px}
+    }
   </style>
 </head>
-<body>
+<body class="{{ request()->is('admin/*') ? 'admin-export-page' : '' }}">
 <div class="shell">
-  <aside>
-    <a href="/dashboard"><b>PETROFLEET</b></a>
-    @if(auth()->user()?->hasRole('super_admin'))
-      <a href="/admin/companies">الشركات</a>
-      <a href="/admin/stations">المحطات وأجهزتها</a>
-      <a href="/admin/users">المستخدمون</a>
-      <a href="/admin/workers">العمال</a>
-      <a href="/admin/vehicles">المركبات</a>
-      <a href="/admin/drivers">السائقون</a>
-      <a href="/admin/fuel-types">الوقود والأسعار</a>
-      <a href="/admin/audit-logs">سجل التدقيق</a>
-    @endif
-    @if(auth()->user()?->hasAnyRole(['company_admin','super_admin']))
-      <a href="/company/vehicles">مركبات الشركة</a>
-      <a href="/company/drivers">سائقو الشركة</a>
-      <a href="/company/cards">بطاقات NFC</a>
-      <a href="/company/wallet">محفظة الشركة</a>
-      <a href="/company/transactions">معاملات الشركة</a>
-    @endif
-    @if(auth()->user()?->hasAnyRole(['attendant','worker','station_admin','super_admin']))
-      <a href="/worker/app">تطبيق العامل (NFC / QR / يدوي)</a>
-      <a href="/station/dashboard">لوحة المحطة</a>
-      <a href="/station/workers">عمال المحطة</a>
-      <a href="/station/devices">أجهزة POS</a>
-      <a href="/worker/shift">الشيفت وPOS</a>
-      <a href="/worker/history">سجل العامل</a>
-    @endif
-    <form method="POST" action="/logout" style="margin-top:12px" onsubmit="handleLogout(event)">@csrf
-      <button class="muted" type="submit" style="width:100%">تسجيل الخروج</button>
-    </form>
+  @php
+    $currentUser = auth()->user();
+    if ($currentUser?->hasRole('super_admin')) {
+      $sidebarTitle = 'إدارة النظام';
+      $sidebarLinks = [
+        ['الرئيسية', '/admin', 'layout-dashboard'],
+        ['الشركات', '/admin/companies', 'building-2'],
+        ['المحطات وأجهزتها', '/admin/stations', 'fuel'],
+        ['المستخدمون', '/admin/users', 'users'],
+        ['العمال', '/admin/workers', 'hard-hat'],
+        ['المركبات', '/admin/vehicles', 'car-front'],
+        ['السائقون', '/admin/drivers', 'id-card'],
+        ['الوقود والأسعار', '/admin/fuel-types', 'droplet'],
+        ['سجل التدقيق', '/admin/audit-logs', 'clipboard-list'],
+        ['لوحة التشغيل', '/dashboard', 'layout-dashboard'],
+      ];
+    } elseif ($currentUser?->hasRole('company_admin')) {
+      $sidebarTitle = 'إدارة الشركة';
+      $sidebarLinks = [
+        ['لوحة الشركة', '/dashboard', 'layout-dashboard'],
+        ['المركبات', '/company/vehicles', 'car-front'],
+        ['السائقون', '/company/drivers', 'users'],
+        ['بطاقات NFC', '/company/cards', 'contactless'],
+        ['المحفظة', '/company/wallet', 'wallet'],
+        ['المعاملات', '/company/transactions', 'receipt-text'],
+      ];
+    } else {
+      $sidebarTitle = 'إدارة المحطة';
+      $sidebarLinks = [
+        ['تطبيق العامل', '/worker/app', 'fuel'],
+        ['لوحة المحطة', '/station/dashboard', 'layout-dashboard'],
+        ['عمال المحطة', '/station/workers', 'users'],
+        ['أجهزة POS', '/station/devices', 'tablet'],
+        ['الشيفت وPOS', '/worker/shift', 'credit-card'],
+        ['سجل العامل', '/worker/history', 'history'],
+      ];
+    }
+  @endphp
+  <aside id="admin-sidebar" class="sidebar offcanvas-md offcanvas-start" tabindex="-1" aria-labelledby="admin-sidebar-title">
+    <div class="offcanvas-header sidebar-header">
+      <a class="sidebar-brand" href="{{ $currentUser?->hasRole('super_admin') ? '/admin' : '/dashboard' }}">
+        <span class="sidebar-brand-mark"><i data-lucide="fuel" class="h-4 w-4"></i></span>
+        <span><span class="block">PETROFLEET</span><span id="admin-sidebar-title" class="text-[10px] font-bold text-[#0047AB]">{{ $sidebarTitle }}</span></span>
+      </a>
+      <button class="btn-close d-md-none" type="button" data-sidebar-close ></button>
+    </div>
+    <div class="sidebar-caption">{{ $sidebarTitle }}</div>
+    <nav class="sidebar-nav" aria-label="{{ $sidebarTitle }}">
+      @foreach($sidebarLinks as [$label, $href, $icon])
+        <a href="{{ $href }}" class="sidebar-link{{ request()->is(ltrim($href, '/')) ? ' is-active' : '' }}" @if(request()->is(ltrim($href, '/'))) aria-current="page" @endif>
+          <i data-lucide="{{ $icon }}"></i>
+          <span>{{ $label }}</span>
+        </a>
+      @endforeach
+    </nav>
+    <div class="sidebar-footer">
+      <form method="POST" action="/logout" onsubmit="handleLogout(event)">@csrf
+        <button class="sidebar-logout" type="submit">تسجيل الخروج</button>
+      </form>
+    </div>
   </aside>
   <main>
     <div class="top">
-      <h1 style="margin:0;font-size20px">{{ $title }}</h1>
+      <div class="top-heading">
+        <button class="btn btn-outline-secondary d-md-none sidebar-toggle" type="button" data-bs-toggle="offcanvas" data-bs-target="#admin-sidebar" aria-controls="admin-sidebar" >
+          <i class="fa-solid fa-bars" aria-hidden="true"></i>
+          
+        </button>
+        <h1 style="margin:0;font-size:20px">{{ $title }}</h1>
+      </div>
       <div class="actions">
         <label id="wallet-company-filter" class="hidden">الشركة
           <select id="wallet-company-select"></select>
@@ -67,6 +144,21 @@
         <label id="cards-company-filter" class="hidden">الشركة
           <select id="cards-company-select"></select>
         </label>
+        @if(($resource ?? null) === 'companies')
+          <a class="button muted" href="{{ ($archived ?? false) ? '/admin/companies' : '/admin/companies/archived' }}">
+            {{ ($archived ?? false) ? 'الشركات الحالية' : 'الشركات المؤرشفة' }}
+          </a>
+        @endif
+        @if(request()->is('admin/*'))
+          <button class="muted export-button" id="export-excel" type="button" title="تصدير ملف متوافق مع Excel">
+            <i class="fa-solid fa-file-excel" aria-hidden="true"></i>
+            <span>Excel</span>
+          </button>
+          <button class="muted export-button" id="export-pdf" type="button" title="طباعة أو حفظ كملف PDF">
+            <i class="fa-solid fa-file-pdf" aria-hidden="true"></i>
+            <span>PDF</span>
+          </button>
+        @endif
         <button class="muted" id="reload-btn" type="button">تحديث</button>
         <button class="primary" id="new-btn" type="button">إضافة جديد</button>
       </div>
@@ -87,6 +179,17 @@
             <button class="btn btn-outline-secondary px-4" id="cancel-btn" type="button">إلغاء</button>
           </div>
         </form>
+      </div>
+    </div>
+    <div class="modal fade crud-modal" id="record-view-modal" tabindex="-1" aria-labelledby="record-view-title" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <section class="modal-content">
+          <div class="modal-header">
+            <h2 id="record-view-title" class="modal-title">تفاصيل السجل</h2>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="إغلاق"></button>
+          </div>
+          <dl id="record-view-fields" class="modal-body row g-3 mb-0"></dl>
+        </section>
       </div>
     </div>
     <div class="card">
@@ -114,6 +217,7 @@
 </div>
 <script>
 const RESOURCE = @json($resource);
+const IS_ARCHIVED = @json($archived ?? false);
 const CURRENT_ROLE = @json(auth()->user()?->getRoleNames()->first());
 const API = '/api/v1';
 const token = localStorage.getItem('petrofleet_token');
@@ -128,6 +232,7 @@ const fuelTypeEndpoint = isSuperAdmin ? '/super-admin/fuel-types' : '/company/fu
 const arabicColumns = {
   id:'المعرف', name:'الاسم', billing_type:'نظام الدفع', balance:'الرصيد', credit_limit:'الحد الائتماني',
   status:'الحالة', code:'الكود', latitude:'خط العرض', longitude:'خط الطول',
+  archived_at:'تاريخ الأرشفة',
   geofence_radius_meters:'نطاق الجغرافية', username:'اسم المستخدم', full_name:'الاسم الكامل',
   role:'الدور', company_id:'الشركة', station_id:'المحطة', station_name:'المحطة', plate_number:'رقم اللوحة',
   company_name:'الشركة', model:'الطراز', fuel_type_id:'نوع الوقود', fuel_type_name:'نوع الوقود',
@@ -142,7 +247,9 @@ const arabicColumns = {
 };
 
 const config = {
-  companies: { endpoint:'/super-admin/companies', columns:['id','name','billing_type','balance','credit_limit','status'], fields:[
+  companies: { endpoint:'/super-admin/companies', columns:IS_ARCHIVED
+    ?['id','name','billing_type','balance','credit_limit','status','archived_at']
+    :['id','name','billing_type','balance','credit_limit','status'], fields:[
     ['billing_type','نظام الدفع','select:prepaid,postpaid'],['credit_limit','الحد الائتماني','number'],['status','الحالة','select:active,suspended']
   ], createFields:[
     ['name','اسم الشركة','text'],['admin_username','اسم المدير','text'],['admin_password','كلمة مرور المدير','password'],
@@ -302,7 +409,9 @@ async function load(){
   if(!c)return;
   try{
     document.getElementById('reload-btn').disabled=true;
-    let endpoint=c.endpoint;
+    let endpoint=RESOURCE==='companies'&&IS_ARCHIVED
+      ?'/super-admin/companies/archived'
+      :c.endpoint;
     if(RESOURCE==='cards'&&isSuperAdmin){
       const selector=document.getElementById('cards-company-select');
       const previousCompany=selector.value;
@@ -349,14 +458,21 @@ async function load(){
 }
 
 function renderTable(c,data){
-  const canEdit=Boolean(c.update&&c.fields.length);
+  const canEdit=Boolean(!IS_ARCHIVED&&c.update&&c.fields.length);
   const canDelete=Boolean(c.delete);
-  document.getElementById('table-head').innerHTML=c.columns.map(k=>`<th>${arabicColumns[k]||k}</th>`).join('')+(canEdit||canDelete?'<th>إجراء</th>':'');
+  const canArchiveCompany=RESOURCE==='companies'&&!IS_ARCHIVED;
+  const canRestoreCompany=RESOURCE==='companies'&&IS_ARCHIVED;
+  const canToggleCompanyStatus=canArchiveCompany;
+  document.getElementById('table-head').innerHTML=c.columns.map(k=>`<th>${arabicColumns[k]||k}</th>`).join('')+'<th>إجراء</th>';
   document.getElementById('table-body').innerHTML=data.length?data.map((r,i)=>`
     <tr>${c.columns.map(k=>`<td>${displayValue(r,k)}</td>`).join('')}
-    ${canEdit||canDelete?`<td>${canEdit?`<button class="muted" type="button" onclick="editRow(${i})">تعديل</button>`:''}
-    ${canDelete?`<button class="muted" type="button" onclick="deleteRow(${i})">حذف</button>`:''}</td>`:''}
-    </tr>`).join(''):`<tr><td>لا توجد بيانات</td></tr>`;
+    <td><div class="action-icon-group"><button class="action-icon-button action-icon-button--view" type="button" onclick="viewRow(${i})" title="عرض" aria-label="عرض"><i class="fa-solid fa-eye" aria-hidden="true"></i></button>
+    ${canEdit?`<button class="action-icon-button action-icon-button--edit" type="button" onclick="editRow(${i})" title="تعديل" aria-label="تعديل"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></button>`:''}
+    ${canDelete?`<button class="action-icon-button action-icon-button--delete" type="button" onclick="deleteRow(${i})" title="حذف" aria-label="حذف"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>`:''}
+    ${canArchiveCompany?`<button class="action-icon-button action-icon-button--delete" type="button" onclick="archiveCompany(${i})" title="حذف الشركة إلى الأرشيف" aria-label="حذف الشركة إلى الأرشيف"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>`:''}
+    ${canToggleCompanyStatus?`<button class="action-icon-button action-icon-button--toggle" type="button" onclick="toggleCompanyStatus(${i})" title="${r.status==='active'?'تعطيل الشركة':'تفعيل الشركة'}" aria-label="${r.status==='active'?'تعطيل الشركة':'تفعيل الشركة'}"><i class="fa-solid ${r.status==='active'?'fa-ban':'fa-circle-check'}" aria-hidden="true"></i></button>`:''}
+    ${canRestoreCompany?`<button class="action-icon-button action-icon-button--restore" type="button" onclick="restoreCompany(${i})" title="استعادة الشركة" aria-label="استعادة الشركة"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i></button>`:''}</div></td>
+    </tr>`).join(''):`<tr><td colspan="${c.columns.length+1}">لا توجد بيانات</td></tr>`;
   if(typeof lucide!=='undefined')lucide.createIcons();
 }
 
@@ -462,6 +578,63 @@ async function openForm(row=null){
 
 function editRow(index){openForm(rows[index]).catch(error=>showMessage(error.message,false))}
 
+async function archiveCompany(index){
+  const company=rows[index];
+  if(!company||RESOURCE!=='companies')return;
+  const confirmed=window.confirm(
+    `سيتم حذف "${company.name}" من قائمة الشركات الحالية وأرشفتها مع بياناتها المالية والتشغيلية. يمكن استعادتها لاحقًا. هل تريد المتابعة؟`
+  );
+  if(!confirmed)return;
+  try{
+    const result=await api(`/super-admin/companies/${company.id}`,{method:'DELETE'});
+    showMessage(result.message||'تمت أرشفة الشركة بنجاح',true);
+    await load();
+  }catch(error){showMessage(error.message,false)}
+}
+
+async function toggleCompanyStatus(index){
+  const company=rows[index];
+  if(!company||RESOURCE!=='companies'||IS_ARCHIVED)return;
+  const status=company.status==='active'?'suspended':'active';
+  const action=status==='suspended'?'تعطيل':'تفعيل';
+  if(!window.confirm(`هل تريد ${action} الشركة "${company.name}"؟`))return;
+  try{
+    const result=await api(`/super-admin/companies/${company.id}`,{
+      method:'PATCH',
+      body:JSON.stringify({status})
+    });
+    showMessage(result.message||`تم ${action} الشركة بنجاح`,true);
+    await load();
+  }catch(error){showMessage(error.message,false)}
+}
+
+async function restoreCompany(index){
+  const company=rows[index];
+  if(!company||RESOURCE!=='companies'||!IS_ARCHIVED)return;
+  if(!window.confirm(`هل تريد استعادة الشركة "${company.name}" إلى قائمة الشركات الحالية؟`))return;
+  try{
+    const result=await api(`/super-admin/companies/${company.id}/restore`,{
+      method:'POST'
+    });
+    showMessage(result.message||'تمت استعادة الشركة بنجاح',true);
+    await load();
+  }catch(error){showMessage(error.message,false)}
+}
+
+function viewRow(index){
+  const row=rows[index];
+  if(!row)return;
+  const c=config[RESOURCE];
+  document.getElementById('record-view-title').textContent=
+    `تفاصيل ${document.querySelector('main .top h1').textContent.trim()}`;
+  document.getElementById('record-view-fields').innerHTML=c.columns.map(key=>`
+    <div class="col-12 col-md-6">
+      <dt class="small fw-bold text-secondary">${escapeHtml(arabicColumns[key]||key)}</dt>
+      <dd class="mb-0 mt-1 text-break">${escapeHtml(displayValue(row,key))}</dd>
+    </div>`).join('');
+  window.PetroFleetAdminModal.getOrCreateInstance(document.getElementById('record-view-modal')).show();
+}
+
 async function loadQrCodes(companyId=''){
   const panel=document.getElementById('qr-codes-panel');
   panel.classList.remove('hidden');
@@ -514,6 +687,7 @@ async function deleteRow(index){
 
 const newButton=document.getElementById('new-btn');
 if(RESOURCE==='cards')newButton.textContent='إضافة بطاقة NFC';
+if(IS_ARCHIVED)newButton.classList.add('hidden');
 if(!config[RESOURCE]?.create||!Array.isArray(config[RESOURCE]?.createFields)){
   newButton.classList.add('hidden');
 }
@@ -523,6 +697,25 @@ newButton.addEventListener('click',()=>{
 });
 document.getElementById('cancel-btn').addEventListener('click',()=>window.PetroFleetAdminModal.getOrCreateInstance(document.getElementById('crud-modal')).hide());
 document.getElementById('reload-btn').addEventListener('click',load);
+document.getElementById('export-excel')?.addEventListener('click',()=>{
+  const c=config[RESOURCE];
+  if(!c||!Array.isArray(c.columns)){
+    showMessage('لا توجد أعمدة قابلة للتصدير في هذه الصفحة',false);
+    return;
+  }
+  const title=document.querySelector('main .top h1').textContent.trim();
+  const exportRows=[
+    c.columns.map(key=>arabicColumns[key]||key),
+    ...rows.map(row=>c.columns.map(key=>displayValue(row,key)))
+  ];
+  try{
+    window.PetroFleetAdminExport.downloadExcelCsv(exportRows,`${title}-${new Date().toISOString().slice(0,10)}`);
+  }catch(error){
+    console.error('Admin Excel export failed:',error);
+    showMessage(error.message||'تعذر تصدير البيانات إلى Excel',false);
+  }
+});
+document.getElementById('export-pdf')?.addEventListener('click',()=>window.print());
 const walletCompanySelect=document.getElementById('wallet-company-select');
 if(isSuperAdmin&&RESOURCE==='wallet'){
   walletCompanySelect.addEventListener('change',load);
@@ -568,5 +761,6 @@ async function handleLogout(event){
   form.submit();
 }
 </script>
+<script>lucide.createIcons();</script>
 </body>
 </html>

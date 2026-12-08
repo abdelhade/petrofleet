@@ -76,6 +76,13 @@ class AuthController extends Controller
             ], 403);
         }
 
+        if ($user->role === 'company_admin' && ! $user->company) {
+            return response()->json([
+                'success' => false,
+                'message' => 'الشركة مؤرشفة أو غير متاحة',
+            ], 403);
+        }
+
         if ($user->getRoleNames()->isEmpty()) {
             return response()->json([
                 'success' => false,

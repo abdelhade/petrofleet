@@ -92,6 +92,7 @@ class CompanyController extends Controller
                     'id' => $v->id,
                     'plate_number' => $v->plate_number,
                     'model' => $v->model,
+                    'fuel_type_id' => $v->fuel_type_id,
                     'fuel_name' => $v->fuelType?->name,
                     'fuel_code' => $v->fuelType?->code,
                     'price_per_liter' => $v->fuelType?->price_per_liter,

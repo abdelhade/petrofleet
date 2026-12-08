@@ -27,6 +27,13 @@ class AuthenticateDriver
             ], 403);
         }
 
+        if (! $driver->company || $driver->company->status !== 'active') {
+            return response()->json([
+                'success' => false,
+                'message' => 'شركة السائق مؤرشفة أو غير متاحة',
+            ], 403);
+        }
+
         return $next($request);
     }
 }

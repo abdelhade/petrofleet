@@ -41,6 +41,91 @@ body {
   animation: fadeIn 0.25s ease-in-out;
 }
 
+.dashboard-page {
+  background-color: #f9fafb;
+}
+
+.dashboard-topbar {
+  box-shadow: 0 2px 10px rgb(17 24 39 / 4%);
+}
+
+.dashboard-content {
+  max-width: 1440px;
+  padding-top: 1.5rem;
+  padding-bottom: 2rem;
+}
+
+#user-context-banner {
+  background: linear-gradient(110deg, #111827 0%, #1f2937 100%);
+  box-shadow: 0 8px 20px rgb(17 24 39 / 10%);
+}
+
+.dashboard-kpis > div {
+  min-height: 112px;
+  border-radius: 1rem;
+  box-shadow: 0 2px 8px rgb(17 24 39 / 3%);
+  transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+}
+
+.dashboard-kpis > div:hover {
+  transform: translateY(-2px);
+  border-color: #cbd5e1;
+  box-shadow: 0 8px 18px rgb(17 24 39 / 7%);
+}
+
+.dashboard-tabs {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+.dashboard-tabs button {
+  transition: color 160ms ease, border-color 160ms ease, background-color 160ms ease;
+}
+
+.modal-layer {
+  overflow-y: auto;
+}
+
+.modal-layer--details {
+  z-index: 70;
+}
+
+.modal-layer--edit {
+  z-index: 80;
+}
+
+.record-modal-panel {
+  animation: fadeIn 180ms ease-out;
+}
+
+.dashboard-page table tbody tr {
+  transition: background-color 120ms ease;
+}
+
+.dashboard-page table tbody tr:hover {
+  background-color: #f8fafc;
+}
+
+.dashboard-page input:not([type="checkbox"]),
+.dashboard-page select,
+.dashboard-page textarea {
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+.dashboard-page input:focus,
+.dashboard-page select:focus,
+.dashboard-page textarea:focus {
+  outline: none;
+  border-color: #0047ab;
+  box-shadow: 0 0 0 3px rgb(0 71 171 / 10%);
+}
+
+.dashboard-page button:focus-visible,
+.dashboard-page a:focus-visible {
+  outline: 2px solid #0047ab;
+  outline-offset: 2px;
+}
+
 @keyframes fadeIn {
   from {
     opacity: 0;
@@ -52,15 +137,44 @@ body {
   }
 }
 
+@media (max-width: 640px) {
+  .dashboard-content {
+    padding-top: 1rem;
+    padding-bottom: 1.5rem;
+  }
+
+  #user-context-banner {
+    align-items: flex-start;
+  }
+
+  #header-balance-card {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .dashboard-kpis > div {
+    min-height: 104px;
+    padding: 0.875rem;
+  }
+
+  .dashboard-tabs {
+    margin-inline: -0.25rem;
+  }
+}
+
 /* Receipt Print Styling */
 @media print {
-  body * {
+  body.printing-pos-receipt * {
     visibility: hidden;
   }
-  #pos-receipt-modal, #pos-receipt-modal * {
+  body.printing-pos-receipt #pos-receipt-modal,
+  body.printing-pos-receipt #pos-receipt-modal *,
+  body.printing-pos-receipt #wa-receipt-modal,
+  body.printing-pos-receipt #wa-receipt-modal * {
     visibility: visible;
   }
-  #pos-receipt-modal {
+  body.printing-pos-receipt #pos-receipt-modal,
+  body.printing-pos-receipt #wa-receipt-modal {
     position: absolute;
     left: 0;
     top: 0;
@@ -68,5 +182,9 @@ body {
     height: 100%;
     background: white !important;
     color: black !important;
+  }
+  body.printing-pos-receipt #pos-receipt-modal button,
+  body.printing-pos-receipt #wa-receipt-modal button {
+    display: none !important;
   }
 }

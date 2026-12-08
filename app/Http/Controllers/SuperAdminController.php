@@ -86,12 +86,75 @@ class SuperAdminController extends Controller
         return response()->json(['success' => true, 'data' => $companies]);
     }
 
+    public function archivedCompanies()
+    {
+        $companies = Company::onlyTrashed()
+            ->withCount(['vehicles', 'drivers'])
+            ->with(['users' => function ($q) {
+                $q->where('role', 'company_admin');
+            }])
+            ->orderByDesc('deleted_at')
+            ->get()
+            ->map(function ($company) {
+                return [
+                    'id' => $company->id,
+                    'name' => $company->name,
+                    'tax_number' => $company->tax_number,
+                    'billing_type' => $company->billing_type,
+                    'balance' => $company->balance,
+                    'credit_limit' => $company->credit_limit,
+                    'status' => $company->status,
+                    'archived_at' => $company->deleted_at,
+                    'vehicle_count' => $company->vehicles_count,
+                    'driver_count' => $company->drivers_count,
+                    'admin_username' => $company->users->first()?->username,
+                ];
+            });
+
+        return response()->json(['success' => true, 'data' => $companies]);
+    }
+
+    public function archiveCompany(Request $request, $id)
+    {
+        DB::transaction(function () use ($request, $id) {
+            $company = Company::lockForUpdate()->findOrFail($id);
+            $company->delete();
+
+            AuditService::record($request, 'company.archived', 'company', $company->id, [
+                'name' => $company->name,
+                'balance' => $company->balance,
+            ]);
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'تم حذف الشركة إلى الأرشيف مع الاحتفاظ ببياناتها المالية والتشغيلية',
+        ]);
+    }
+
+    public function restoreCompany(Request $request, $id)
+    {
+        DB::transaction(function () use ($request, $id) {
+            $company = Company::onlyTrashed()->lockForUpdate()->findOrFail($id);
+            $company->restore();
+
+            AuditService::record($request, 'company.restored', 'company', $company->id, [
+                'name' => $company->name,
+            ]);
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'تمت استعادة الشركة وبياناتها بنجاح',
+        ]);
+    }
+
     /**
      * Show single Company full details (profile, vehicles, drivers, transactions, ledger)
      */
     public function showCompany($id)
     {
-        $company = Company::with(['users' => function ($q) {
+        $company = Company::withTrashed()->with(['users' => function ($q) {
             $q->where('role', 'company_admin');
         }])->findOrFail($id);
 
@@ -110,6 +173,7 @@ class SuperAdminController extends Controller
                 'id' => $v->id,
                 'plate_number' => $v->plate_number,
                 'model' => $v->model,
+                'fuel_type_id' => $v->fuel_type_id,
                 'fuel_name' => $v->fuelType?->name,
                 'price_per_liter' => $v->fuelType?->price_per_liter,
                 'tag_uid' => $v->nfcTag?->tag_uid,
@@ -186,6 +250,7 @@ class SuperAdminController extends Controller
                     'balance' => $company->balance,
                     'credit_limit' => $company->credit_limit,
                     'status' => $company->status,
+                    'is_archived' => $company->trashed(),
                     'created_at' => $company->created_at,
                     'admin_username' => $adminUser?->username,
                     'admin_name' => $adminUser?->full_name,
@@ -307,6 +372,7 @@ class SuperAdminController extends Controller
     public function vehicles()
     {
         $vehicles = Vehicle::with(['company', 'fuelType'])
+            ->whereHas('company')
             ->orderByDesc('created_at')
             ->get()
             ->map(fn (Vehicle $vehicle): array => [
@@ -333,7 +399,7 @@ class SuperAdminController extends Controller
         ]);
         $companyId = (int) $request->input('company_id');
         $validated = $request->validate([
-            'company_id' => 'required|integer|exists:companies,id',
+            'company_id' => ['required', 'integer', Rule::exists('companies', 'id')->whereNull('deleted_at')],
             'plate_number' => [
                 'required',
                 'string',
@@ -426,6 +492,7 @@ class SuperAdminController extends Controller
     public function drivers()
     {
         $drivers = Driver::with('company')
+            ->whereHas('company')
             ->withCount('transactions as total_trips')
             ->orderByDesc('id')
             ->get()
@@ -447,7 +514,7 @@ class SuperAdminController extends Controller
     public function storeDriver(Request $request)
     {
         $validated = $request->validate([
-            'company_id' => 'required|integer|exists:companies,id',
+            'company_id' => ['required', 'integer', Rule::exists('companies', 'id')->whereNull('deleted_at')],
             'name' => 'required|string|max:150',
             'phone' => 'nullable|string|max:50',
             'national_id' => 'nullable|string|max:50',
@@ -808,7 +875,12 @@ class SuperAdminController extends Controller
 
     public function users(Request $request)
     {
-        $query = User::with(['company', 'station'])->orderBy('id');
+        $query = User::with(['company', 'station'])
+            ->where(function ($query) {
+                $query->whereNull('company_id')
+                    ->orWhereHas('company');
+            })
+            ->orderBy('id');
 
         if ($request->filled('role')) {
             $query->where('role', $request->role);
@@ -1111,7 +1183,7 @@ class SuperAdminController extends Controller
     {
         return [
             'company_id' => $role === 'company_admin'
-                ? 'required|integer|exists:companies,id'
+                ? ['required', 'integer', Rule::exists('companies', 'id')->whereNull('deleted_at')]
                 : 'prohibited',
             'station_id' => in_array($role, ['station_admin', 'attendant', 'worker'], true)
                 ? 'required|integer|exists:stations,id'

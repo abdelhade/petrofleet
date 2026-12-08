@@ -61,6 +61,14 @@ class DriverController extends Controller
                 ], 403);
             }
 
+            if (! $driver->company || $driver->company->status !== 'active') {
+                return response()->json([
+                    'success' => false,
+                    'code' => 'COMPANY_INACTIVE',
+                    'message' => 'شركة السائق مؤرشفة أو غير متاحة',
+                ], 403);
+            }
+
             if ($driver->locked_until && $driver->locked_until->isFuture()) {
                 $minutes = max(1, (int) ceil(now()->diffInSeconds($driver->locked_until) / 60));
 

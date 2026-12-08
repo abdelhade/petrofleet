@@ -19,7 +19,15 @@ Route::get('/dashboard', function () {
 
 Route::middleware('auth')->group(function () {
     Route::middleware(['role:super_admin', 'permission:admin.manage'])->prefix('admin')->group(function () {
+        Route::view('/', 'admin.index');
         Route::view('/companies', 'crud.resource', ['title' => 'إدارة الشركات', 'resource' => 'companies']);
+        Route::view('/companies/archived', 'crud.resource', [
+            'title' => 'الشركات المؤرشفة',
+            'resource' => 'companies',
+            'archived' => true,
+        ]);
+        Route::get('/companies/{companyId}', fn ($companyId) => view('dashboard', ['companyId' => $companyId]))
+            ->middleware('permission:transaction.view');
         Route::view('/workers', 'crud.resource', ['title' => 'إدارة العمال', 'resource' => 'workers']);
         Route::view('/stations', 'crud.resource', ['title' => 'إدارة المحطات', 'resource' => 'stations']);
         Route::view('/users', 'crud.resource', ['title' => 'إدارة المستخدمين', 'resource' => 'users']);
