@@ -14,7 +14,8 @@ Route::get('/login', function () {
 Route::get('/downloads/petrofleet-worker.apk', function () {
     return response()->download(
         base_path('releases/petrofleet-worker-release.apk'),
-        'petrofleet-worker.apk'
+        'petrofleet-worker.apk',
+        ['Content-Type' => 'application/vnd.android.package-archive']
     );
 })->name('download.worker-app');
 
