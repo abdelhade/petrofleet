@@ -121,13 +121,19 @@
         <p class="text-xs text-neutral-500 mt-1.5 leading-relaxed">توقيع رقمي للسائق مع فحص الموقع الجغرافي GPS</p>
       </div>
 
-      <div class="step-cycle-3 border border-neutral-200 rounded-3xl p-6 shadow-sm text-center transition-all hover:shadow-md">
+      <a href="{{ route('download.worker-app') }}"
+        class="step-cycle-3 border border-neutral-200 rounded-3xl p-6 shadow-sm text-center transition-all hover:shadow-md hover:border-[#0047AB] hover:-translate-y-1 focus:outline-none focus:ring-2 focus:ring-[#0047AB] focus:ring-offset-2"
+        aria-label="تحميل تطبيق العامل على Android">
         <div class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-800 border border-amber-200 flex items-center justify-center mx-auto mb-3.5 shadow-sm">
-          <i data-lucide="receipt" class="w-6 h-6"></i>
+          <i data-lucide="smartphone" class="w-6 h-6"></i>
         </div>
-        <h2 class="text-base font-black text-neutral-900">3. خصم ومزامنة لحظية</h2>
-        <p class="text-xs text-neutral-500 mt-1.5 leading-relaxed">خصم فوري بالجنيه المصري وإصدار إيصال وإشعار</p>
-      </div>
+        <h2 class="text-base font-black text-neutral-900">3. تحميل تطبيق العامل</h2>
+        <p class="text-xs text-neutral-500 mt-1.5 leading-relaxed">تطبيق Android للتموين وقراءة NFC وإصدار الإيصالات</p>
+        <span class="inline-flex items-center gap-1.5 mt-3 text-xs font-black text-[#0047AB]">
+          <i data-lucide="download" class="w-4 h-4"></i>
+          تحميل APK
+        </span>
+      </a>
 
     </div>
 

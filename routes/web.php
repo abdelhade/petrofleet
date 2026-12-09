@@ -11,6 +11,13 @@ Route::get('/login', function () {
     return view('login');
 })->name('login');
 
+Route::get('/downloads/petrofleet-worker.apk', function () {
+    return response()->download(
+        base_path('releases/petrofleet-worker-release.apk'),
+        'petrofleet-worker.apk'
+    );
+})->name('download.worker-app');
+
 Route::post('/login', [AuthController::class, 'webLogin'])->middleware('throttle:10,1');
 
 Route::get('/dashboard', function () {
