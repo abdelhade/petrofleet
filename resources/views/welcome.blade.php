@@ -122,6 +122,7 @@
       </div>
 
       <a href="{{ route('download.worker-app') }}"
+        download="petrofleet-worker.apk"
         class="step-cycle-3 border border-neutral-200 rounded-3xl p-6 shadow-sm text-center transition-all hover:shadow-md hover:border-[#0047AB] hover:-translate-y-1 focus:outline-none focus:ring-2 focus:ring-[#0047AB] focus:ring-offset-2"
         aria-label="تحميل تطبيق العامل على Android">
         <div class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-800 border border-amber-200 flex items-center justify-center mx-auto mb-3.5 shadow-sm">
