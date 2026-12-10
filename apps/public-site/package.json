@@ -1,0 +1,10 @@
+{
+  "name": "petrofleet-public-site",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Public landing page for PetroFleet fleet fueling platform",
+  "scripts": {
+    "start": "python3 -m http.server 4173 --bind 127.0.0.1",
+    "preview": "python3 -m http.server 4173 --bind 127.0.0.1"
+  }
+}
