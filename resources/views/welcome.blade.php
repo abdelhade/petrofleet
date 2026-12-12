@@ -86,6 +86,16 @@
 
   <main class="w-full max-w-[1400px] mx-auto flex flex-col items-center gap-12 sm:gap-14">
 
+    <div class="w-full flex justify-start">
+      <a href="{{ route('download.worker-app') }}"
+        download="petrofleet-worker.apk"
+        class="inline-flex items-center gap-2 rounded-xl border border-[#0047AB] bg-white px-4 py-2.5 text-sm font-bold text-[#0047AB] transition hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-[#0047AB] focus:ring-offset-2"
+        aria-label="تحميل تطبيق العامل على Android">
+        <i data-lucide="download" class="w-4 h-4"></i>
+        <span>تحميل التطبيق</span>
+      </a>
+    </div>
+
     <!-- 1. FULL-WIDTH PETROFLEET WORDMARK (SINGLE LETTER HOVER ZOOM) -->
     <div class="w-full anim-up-1 py-4" aria-label="PETROFLEET">
       <div class="brand-wordmark">
