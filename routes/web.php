@@ -47,6 +47,11 @@ Route::middleware('auth')->group(function () {
         Route::view('/workers', 'crud.resource', ['title' => 'إدارة العمال', 'resource' => 'workers']);
         Route::view('/stations', 'crud.resource', ['title' => 'إدارة المحطات', 'resource' => 'stations']);
         Route::view('/users', 'crud.resource', ['title' => 'إدارة المستخدمين', 'resource' => 'users']);
+        Route::view('/users/archived', 'crud.resource', [
+            'title' => 'المستخدمون المؤرشفون',
+            'resource' => 'users',
+            'archived' => true,
+        ]);
         Route::view('/vehicles', 'crud.resource', ['title' => 'إدارة المركبات', 'resource' => 'vehicles']);
         Route::view('/drivers', 'crud.resource', ['title' => 'إدارة السائقين', 'resource' => 'drivers']);
         Route::view('/fuel-types', 'crud.resource', ['title' => 'أنواع الوقود والأسعار', 'resource' => 'fuel-types']);

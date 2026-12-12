@@ -24,8 +24,20 @@ class UserFacingError
             return 'اسم الشركة مستخدم بالفعل. اختر اسماً آخر.';
         }
 
+        if (self::matches($message, ['users_username_unique', 'users.username'])) {
+            $username = self::duplicateValue($message);
+            $user = $username
+                ? \App\Models\User::withTrashed()->where('username', $username)->first()
+                : null;
+
+            if ($user?->trashed()) {
+                return 'هذا المستخدم موجود في الأرشيف. افتح صفحة المستخدمين المؤرشفين ثم اضغط استعادة.';
+            }
+
+            return 'اسم المستخدم مستخدم بالفعل. اختر اسماً آخر.';
+        }
+
         $map = [
-            ['users_username_unique', 'users.username'] => 'اسم المستخدم مستخدم بالفعل. اختر اسماً آخر.',
             ['users_email_unique', 'users.email'] => 'البريد الإلكتروني مستخدم بالفعل.',
             ['stations_code_unique', 'stations.code'] => 'كود المحطة مستخدم بالفعل. اختر كوداً آخر.',
             ['vehicles_company_id_plate_number_unique', 'vehicles.company_id', 'plate_number'] => 'رقم اللوحة مسجل بالفعل لهذه الشركة.',

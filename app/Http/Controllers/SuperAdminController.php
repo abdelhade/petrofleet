@@ -172,12 +172,12 @@ class SuperAdminController extends Controller
         }
 
         DB::transaction(function () use ($request, $company) {
-            $users = User::where('company_id', $company->id)->get();
+            $users = User::withTrashed()->where('company_id', $company->id)->get();
             foreach ($users as $user) {
                 $user->tokens()->delete();
                 $user->notifications()->delete();
                 $user->syncRoles([]);
-                $user->delete();
+                $user->forceDelete();
             }
 
             AuditService::record($request, 'company.force_deleted', 'company', $company->id, [
@@ -350,7 +350,7 @@ class SuperAdminController extends Controller
 
         $request->validate([
             'name' => 'required|string|max:150',
-            'admin_username' => 'required|string|unique:users,username',
+            'admin_username' => 'required|string',
             'admin_password' => 'required|string|min:6',
             'billing_type' => 'nullable|in:prepaid,postpaid',
             'initial_balance' => 'nullable|numeric',
@@ -371,6 +371,10 @@ class SuperAdminController extends Controller
                     ? 'هذه الشركة موجودة في الأرشيف. افتح صفحة الشركات المؤرشفة ثم اضغط استعادة.'
                     : 'اسم الشركة مستخدم بالفعل. اختر اسماً آخر.',
             ], 422);
+        }
+
+        if ($conflict = $this->usernameConflictResponse($request->admin_username)) {
+            return $conflict;
         }
 
         try {
@@ -820,10 +824,14 @@ class SuperAdminController extends Controller
     {
         $request->validate([
             'station_id' => 'required|exists:stations,id',
-            'username' => 'required|string|unique:users,username',
+            'username' => 'required|string',
             'password' => 'required|string|min:6',
             'full_name' => 'required|string',
         ]);
+
+        if ($conflict = $this->usernameConflictResponse(trim((string) $request->username))) {
+            return $conflict;
+        }
 
         $attendant = User::createWithCredentials([
             'role' => 'attendant',
@@ -1036,13 +1044,17 @@ class SuperAdminController extends Controller
 
         $validated = $request->validate([
             'full_name' => 'required|string|max:150',
-            'username' => 'required|string|max:100|unique:users,username',
+            'username' => 'required|string|max:100',
             'password' => 'required|string|min:8|max:255',
             'role' => 'required|in:attendant,worker',
             'station_id' => 'required|integer|exists:stations,id',
             'phone' => 'nullable|string|max:50',
             'status' => 'nullable|in:active,suspended',
         ]);
+
+        if ($conflict = $this->usernameConflictResponse($validated['username'])) {
+            return $conflict;
+        }
 
         return DB::transaction(function () use ($request, $validated) {
             $worker = User::createWithCredentials([
@@ -1082,7 +1094,6 @@ class SuperAdminController extends Controller
                 'required',
                 'string',
                 'max:100',
-                Rule::unique('users', 'username')->ignore($worker->id),
             ],
             'password' => 'sometimes|nullable|string|min:8|max:255',
             'role' => 'sometimes|required|in:attendant,worker',
@@ -1090,6 +1101,10 @@ class SuperAdminController extends Controller
             'phone' => 'sometimes|nullable|string|max:50',
             'status' => 'sometimes|required|in:active,suspended',
         ]);
+
+        if (isset($validated['username']) && ($conflict = $this->usernameConflictResponse($validated['username'], $worker->id))) {
+            return $conflict;
+        }
 
         $before = $worker->only(['full_name', 'username', 'phone', 'role', 'station_id', 'status']);
         $passwordChanged = filled($validated['password'] ?? null);
@@ -1144,7 +1159,7 @@ class SuperAdminController extends Controller
             ]);
             $worker->tokens()->delete();
             $worker->syncRoles([]);
-            $worker->delete();
+            $worker->forceDelete();
         });
 
         return response()->json(['success' => true, 'message' => 'تم حذف العامل بنجاح']);
@@ -1159,13 +1174,17 @@ class SuperAdminController extends Controller
         $role = (string) $request->input('role');
         $validated = $request->validate([
             'role' => 'required|in:super_admin,company_admin,station_admin,attendant,worker',
-            'username' => 'required|string|max:100|unique:users,username',
+            'username' => 'required|string|max:100',
             'password' => 'required|string|min:6|max:255',
             'full_name' => 'required|string|max:150',
             'phone' => 'nullable|string|max:50',
             'status' => 'nullable|in:active,suspended',
             ...$this->userScopeRules($role),
         ]);
+
+        if ($conflict = $this->usernameConflictResponse($validated['username'])) {
+            return $conflict;
+        }
 
         return DB::transaction(function () use ($request, $validated) {
             $user = User::createWithCredentials([
@@ -1220,7 +1239,6 @@ class SuperAdminController extends Controller
                 'required',
                 'string',
                 'max:100',
-                Rule::unique('users', 'username')->ignore($user->id),
             ],
             'password' => 'sometimes|nullable|string|min:8|max:255',
         ];
@@ -1234,6 +1252,9 @@ class SuperAdminController extends Controller
         }
 
         $validated = $request->validate($rules);
+        if (isset($validated['username']) && ($conflict = $this->usernameConflictResponse($validated['username'], $user->id))) {
+            return $conflict;
+        }
         $before = $user->only(['username', 'full_name', 'phone', 'status', 'role', 'company_id', 'station_id']);
         $passwordChanged = isset($validated['password']);
 
@@ -1275,6 +1296,96 @@ class SuperAdminController extends Controller
         });
 
         return response()->json(['success' => true, 'message' => 'تم تحديث المستخدم بنجاح']);
+    }
+
+    public function archivedUsers()
+    {
+        $users = User::onlyTrashed()
+            ->with(['company', 'station'])
+            ->orderByDesc('deleted_at')
+            ->get()
+            ->map(fn (User $user) => [
+                'id' => $user->id,
+                'username' => $user->username,
+                'full_name' => $user->full_name,
+                'role' => $user->role,
+                'status' => $user->status,
+                'company_id' => $user->company_id,
+                'station_id' => $user->station_id,
+                'phone' => $user->phone,
+                'archived_at' => $user->deleted_at,
+            ]);
+
+        return response()->json(['success' => true, 'data' => $users]);
+    }
+
+    public function archiveUser(Request $request, $id)
+    {
+        $user = User::findOrFail($id);
+
+        if ($request->user()->is($user)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'لا يمكن أرشفة حسابك أثناء تسجيل الدخول',
+            ], 409);
+        }
+
+        if ($user->role === 'super_admin' && User::where('role', 'super_admin')->where('status', 'active')->count() <= 1) {
+            return response()->json([
+                'success' => false,
+                'message' => 'لا يمكن أرشفة آخر مدير نظام نشط',
+            ], 409);
+        }
+
+        DB::transaction(function () use ($request, $user) {
+            $user->tokens()->delete();
+            $user->delete();
+
+            AuditService::record($request, 'user.archived', 'user', $user->id, [
+                'username' => $user->username,
+                'role' => $user->role,
+            ]);
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'تم حذف المستخدم إلى الأرشيف. يمكن استعادته لاحقاً',
+        ]);
+    }
+
+    public function restoreUser(Request $request, $id)
+    {
+        $user = User::onlyTrashed()->findOrFail($id);
+        $user->restore();
+
+        AuditService::record($request, 'user.restored', 'user', $user->id, [
+            'username' => $user->username,
+            'role' => $user->role,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'تمت استعادة المستخدم بنجاح',
+        ]);
+    }
+
+    private function usernameConflictResponse(string $username, ?int $ignoreId = null)
+    {
+        $existing = User::withTrashed()
+            ->where('username', $username)
+            ->when($ignoreId, fn ($query) => $query->where('id', '!=', $ignoreId))
+            ->first();
+
+        if (! $existing) {
+            return null;
+        }
+
+        return response()->json([
+            'success' => false,
+            'message' => $existing->trashed()
+                ? 'هذا المستخدم موجود في الأرشيف. افتح صفحة المستخدمين المؤرشفين ثم اضغط استعادة.'
+                : 'اسم المستخدم مستخدم بالفعل. اختر اسماً آخر.',
+        ], 422);
     }
 
     private function userScopeRules(string $role): array

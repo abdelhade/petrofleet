@@ -149,6 +149,11 @@
             {{ ($archived ?? false) ? 'الشركات الحالية' : 'الشركات المؤرشفة' }}
           </a>
         @endif
+        @if(($resource ?? null) === 'users')
+          <a class="button muted" href="{{ ($archived ?? false) ? '/admin/users' : '/admin/users/archived' }}">
+            {{ ($archived ?? false) ? 'المستخدمون الحاليون' : 'المستخدمون المؤرشفون' }}
+          </a>
+        @endif
         @if(request()->is('admin/*'))
           <button class="muted export-button" id="export-excel" type="button" title="تصدير ملف متوافق مع Excel">
             <i class="fa-solid fa-file-excel" aria-hidden="true"></i>
@@ -263,7 +268,9 @@ const config = {
     ['name','اسم المحطة','text'],['code','كود المحطة','text'],['latitude','خط العرض','number'],['longitude','خط الطول','number'],
     ['geofence_radius_meters','نطاق الجغرافيا','number'],['city','المدينة','text'],['address','العنوان','text']
   ], createRequiredFields:['name','code','latitude','longitude'], create:'/super-admin/stations', update:'/super-admin/stations' },
-  users: { endpoint:'/super-admin/users', columns:['id','username','full_name','role','status','company_id','station_id'], fields:[
+  users: { endpoint:'/super-admin/users', columns:IS_ARCHIVED
+    ?['id','username','full_name','role','status','company_id','station_id','archived_at']
+    :['id','username','full_name','role','status','company_id','station_id'], fields:[
     ['username','اسم المستخدم','text'],['password','كلمة المرور الجديدة (اختياري)','password'],
     ['full_name','الاسم','text'],['role','الدور','select:roles'],['company_id','الشركة','select:companies'],
     ['station_id','المحطة','select:stations'],['status','الحالة','select:active,suspended'],['phone','الهاتف','text']
@@ -421,9 +428,9 @@ async function load(){
   if(!c)return;
   try{
     document.getElementById('reload-btn').disabled=true;
-    let endpoint=RESOURCE==='companies'&&IS_ARCHIVED
+    let endpoint=IS_ARCHIVED&&RESOURCE==='companies'
       ?'/super-admin/companies/archived'
-      :c.endpoint;
+      :(IS_ARCHIVED&&RESOURCE==='users'?'/super-admin/users/archived':c.endpoint);
     if(RESOURCE==='cards'&&isSuperAdmin){
       const selector=document.getElementById('cards-company-select');
       const previousCompany=selector.value;
@@ -470,10 +477,12 @@ async function load(){
 }
 
 function renderTable(c,data){
-  const canEdit=Boolean(c.update&&c.fields.length);
+  const canEdit=Boolean(!IS_ARCHIVED&&c.update&&c.fields.length);
   const canDelete=Boolean(c.delete);
   const canArchiveCompany=RESOURCE==='companies'&&!IS_ARCHIVED;
+  const canArchiveUser=RESOURCE==='users'&&!IS_ARCHIVED;
   const canRestoreCompany=RESOURCE==='companies'&&IS_ARCHIVED;
+  const canRestoreUser=RESOURCE==='users'&&IS_ARCHIVED;
   const canToggleCompanyStatus=canArchiveCompany;
   document.getElementById('table-head').innerHTML=c.columns.map(k=>`<th>${arabicColumns[k]||k}</th>`).join('')+'<th>إجراء</th>';
   document.getElementById('table-body').innerHTML=data.length?data.map((r,i)=>`
@@ -482,8 +491,10 @@ function renderTable(c,data){
     ${canEdit?`<button class="action-icon-button action-icon-button--edit" type="button" onclick="editRow(${i})" title="تعديل" aria-label="تعديل"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></button>`:''}
     ${canDelete?`<button class="action-icon-button action-icon-button--delete" type="button" onclick="deleteRow(${i})" title="حذف" aria-label="حذف"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>`:''}
     ${canArchiveCompany?`<button class="action-icon-button action-icon-button--delete" type="button" onclick="archiveCompany(${i})" title="حذف الشركة إلى الأرشيف" aria-label="حذف الشركة إلى الأرشيف"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>`:''}
+    ${canArchiveUser?`<button class="action-icon-button action-icon-button--delete" type="button" onclick="archiveUser(${i})" title="حذف المستخدم إلى الأرشيف" aria-label="حذف المستخدم إلى الأرشيف"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>`:''}
     ${canToggleCompanyStatus?`<button class="action-icon-button action-icon-button--toggle" type="button" onclick="toggleCompanyStatus(${i})" title="${r.status==='active'?'تعطيل الشركة':'تفعيل الشركة'}" aria-label="${r.status==='active'?'تعطيل الشركة':'تفعيل الشركة'}"><i class="fa-solid ${r.status==='active'?'fa-ban':'fa-circle-check'}" aria-hidden="true"></i></button>`:''}
     ${canRestoreCompany?`<button class="action-icon-button action-icon-button--restore" type="button" onclick="restoreCompany(${i})" title="استعادة الشركة" aria-label="استعادة الشركة"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i></button>`:''}
+    ${canRestoreUser?`<button class="action-icon-button action-icon-button--restore" type="button" onclick="restoreUser(${i})" title="استعادة المستخدم" aria-label="استعادة المستخدم"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i></button>`:''}
     ${canRestoreCompany&&r.can_force_delete?`<button class="action-icon-button action-icon-button--delete" type="button" onclick="forceDeleteCompany(${i})" title="مسح نهائي" aria-label="مسح نهائي"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>`:''}</div></td>
     </tr>`).join(''):`<tr><td colspan="${c.columns.length+1}">لا توجد بيانات</td></tr>`;
   if(typeof lucide!=='undefined')lucide.createIcons();
@@ -605,6 +616,31 @@ async function openForm(row=null){
 }
 
 function editRow(index){openForm(rows[index]).catch(error=>showMessage(error.message,false))}
+
+async function archiveUser(index){
+  const user=rows[index];
+  if(!user||RESOURCE!=='users'||IS_ARCHIVED)return;
+  const confirmed=window.confirm(
+    `سيتم حذف "${user.full_name||user.username}" من قائمة المستخدمين الحالية وأرشفته. يمكن استعادته لاحقًا. هل تريد المتابعة؟`
+  );
+  if(!confirmed)return;
+  try{
+    const result=await api(`/super-admin/users/${user.id}`,{method:'DELETE'});
+    showMessage(result.message||'تمت أرشفة المستخدم بنجاح',true);
+    await load();
+  }catch(error){showMessage(error.message,false)}
+}
+
+async function restoreUser(index){
+  const user=rows[index];
+  if(!user||RESOURCE!=='users'||!IS_ARCHIVED)return;
+  if(!window.confirm(`هل تريد استعادة المستخدم "${user.full_name||user.username}" إلى قائمة المستخدمين الحالية؟`))return;
+  try{
+    const result=await api(`/super-admin/users/${user.id}/restore`,{method:'POST'});
+    showMessage(result.message||'تمت استعادة المستخدم بنجاح',true);
+    await load();
+  }catch(error){showMessage(error.message,false)}
+}
 
 async function archiveCompany(index){
   const company=rows[index];

@@ -58,7 +58,8 @@ class AuthController extends Controller
             'mfa_code' => 'nullable|string|size:6',
         ]);
 
-        $user = User::with(['company', 'station'])
+        $user = User::withTrashed()
+            ->with(['company', 'station'])
             ->where('username', trim((string) $request->input('username')))
             ->first();
 
@@ -67,6 +68,13 @@ class AuthController extends Controller
                 'success' => false,
                 'message' => 'بيانات تسجيل الدخول غير صحيحة',
             ], 401);
+        }
+
+        if ($user->trashed()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'هذا الحساب مؤرشف. يرجى مراجعة إدارة النظام',
+            ], 403);
         }
 
         if ($user->status !== 'active') {

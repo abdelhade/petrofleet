@@ -478,6 +478,74 @@ class DemoAccountsTest extends TestCase
             ->assertJsonValidationErrors(['station_id']);
     }
 
+    public function test_deleting_a_user_archives_the_account_and_restore_reenables_login(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $token = $this->postJson('/api/v1/auth/login', [
+            'username' => 'admin',
+            'password' => 'admin123',
+        ])->assertOk()->json('token');
+
+        $company = Company::query()->firstOrFail();
+        $userId = $this->withToken($token)->postJson('/api/v1/super-admin/users', [
+            'role' => 'company_admin',
+            'company_id' => $company->id,
+            'username' => 'archive_user_admin',
+            'password' => 'company123',
+            'full_name' => 'مستخدم للأرشفة',
+        ])->assertCreated()->json('userId');
+
+        $this->withToken($token)
+            ->deleteJson('/api/v1/super-admin/users/'.$userId)
+            ->assertOk()
+            ->assertJsonPath('message', 'تم حذف المستخدم إلى الأرشيف. يمكن استعادته لاحقاً');
+
+        $this->assertSoftDeleted('users', ['id' => $userId, 'username' => 'archive_user_admin']);
+        $this->withToken($token)
+            ->getJson('/api/v1/super-admin/users')
+            ->assertJsonMissing(['id' => $userId]);
+        $this->withToken($token)
+            ->getJson('/api/v1/super-admin/users/archived')
+            ->assertOk()
+            ->assertJsonFragment(['id' => $userId, 'username' => 'archive_user_admin']);
+
+        $this->postJson('/api/v1/auth/login', [
+            'username' => 'archive_user_admin',
+            'password' => 'company123',
+        ])->assertForbidden()
+            ->assertJsonPath('message', 'هذا الحساب مؤرشف. يرجى مراجعة إدارة النظام');
+
+        $this->withToken($token)->postJson('/api/v1/super-admin/users', [
+            'role' => 'company_admin',
+            'company_id' => $company->id,
+            'username' => 'archive_user_admin',
+            'password' => 'company123',
+            'full_name' => 'مستخدم مكرر',
+        ])->assertStatus(422)
+            ->assertJsonPath('message', 'هذا المستخدم موجود في الأرشيف. افتح صفحة المستخدمين المؤرشفين ثم اضغط استعادة.');
+
+        $this->withToken($token)
+            ->deleteJson('/api/v1/super-admin/users/'.\App\Models\User::where('username', 'admin')->value('id'))
+            ->assertStatus(409)
+            ->assertJsonPath('message', 'لا يمكن أرشفة حسابك أثناء تسجيل الدخول');
+
+        $this->withToken($token)
+            ->postJson('/api/v1/super-admin/users/'.$userId.'/restore')
+            ->assertOk()
+            ->assertJsonPath('message', 'تمت استعادة المستخدم بنجاح');
+
+        $this->assertDatabaseHas('users', [
+            'id' => $userId,
+            'deleted_at' => null,
+        ]);
+        $this->postJson('/api/v1/auth/login', [
+            'username' => 'archive_user_admin',
+            'password' => 'company123',
+        ])->assertOk()
+            ->assertJsonPath('user.role', 'company_admin');
+    }
+
     public function test_company_admin_cannot_reset_another_company_driver(): void
     {
         $this->seed(DatabaseSeeder::class);
@@ -915,12 +983,27 @@ class DemoAccountsTest extends TestCase
             ->assertSee('مسح نهائي')
             ->assertSee('can_force_delete');
 
+        $this->actingAs($admin)
+            ->get('/admin/users')
+            ->assertOk()
+            ->assertSee('archiveUser')
+            ->assertSee('حذف المستخدم إلى الأرشيف')
+            ->assertSee('/admin/users/archived');
+
+        $this->actingAs($admin)
+            ->get('/admin/users/archived')
+            ->assertOk()
+            ->assertSee('restoreUser')
+            ->assertSee('استعادة المستخدم')
+            ->assertSee('/admin/users');
+
         foreach ([
             '/admin',
             '/admin/companies',
             '/admin/companies/archived',
             '/admin/stations',
             '/admin/users',
+            '/admin/users/archived',
             '/admin/vehicles',
             '/admin/drivers',
             '/admin/fuel-types',

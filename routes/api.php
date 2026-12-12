@@ -87,8 +87,11 @@ Route::prefix('v1')->group(function () {
             Route::post('/drivers', [SuperAdminController::class, 'storeDriver']);
             Route::patch('/drivers/{id}', [SuperAdminController::class, 'updateDriver']);
             Route::get('/users', [SuperAdminController::class, 'users']);
+            Route::get('/users/archived', [SuperAdminController::class, 'archivedUsers']);
             Route::post('/users', [SuperAdminController::class, 'storeUser']);
             Route::patch('/users/{id}', [SuperAdminController::class, 'updateUser']);
+            Route::delete('/users/{id}', [SuperAdminController::class, 'archiveUser']);
+            Route::post('/users/{id}/restore', [SuperAdminController::class, 'restoreUser']);
             Route::post('/users/{id}/reset-password', [SuperAdminController::class, 'resetUserPassword']);
             Route::get('/audit-logs', [SuperAdminController::class, 'auditLogs']);
 
