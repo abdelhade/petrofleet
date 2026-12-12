@@ -417,6 +417,8 @@
           localStorage.removeItem('petrofleet_persona');
           if (['attendant', 'worker'].includes(data.user?.role)) {
             window.location.href = '/worker/app';
+          } else if (data.user?.role === 'super_admin' || (data.user?.roles || []).includes('super_admin')) {
+            window.location.href = '/admin';
           } else {
             window.location.href = '/dashboard';
           }

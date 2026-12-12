@@ -612,7 +612,7 @@ async function openCompanyView(companyId) {
 }
 
 function closeCompanyView() {
-  window.location.assign('/dashboard');
+  window.location.assign(currentUser?.role === 'super_admin' ? '/admin' : '/dashboard');
 }
 
 function switchCompanyDetailTab(tabKey) {

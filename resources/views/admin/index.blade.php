@@ -20,7 +20,6 @@
         ['السائقون', '/admin/drivers', 'fa-id-card'],
         ['الوقود والأسعار', '/admin/fuel-types', 'fa-droplet'],
         ['سجل التدقيق', '/admin/audit-logs', 'fa-clipboard-list'],
-        ['لوحة التشغيل', '/dashboard', 'fa-table-columns'],
       ];
     @endphp
     <aside id="admin-sidebar" class="admin-sidebar offcanvas-md offcanvas-start" tabindex="-1" aria-labelledby="admin-sidebar-title">

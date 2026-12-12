@@ -46,6 +46,7 @@
     .primary{background:#0047AB;color:#fff}.dark{background:#111827;color:#fff}.muted{background:#f3f4f6;color:#111827}
     .table-wrap{overflow:auto} table{width:100%;border-collapse:collapse;font-size:12px} th{background:#111827;color:#fff;text-align:right;padding:10px} td{border-bottom:1px solid #e5e7eb;padding:10px}
     .hidden{display:none}.error{color:#b91c1c}.success{color:#047857}.badge{border-radius:999px;padding:3px 8px;background:#f3f4f6}
+    .form-error{margin:0 0 12px;padding:10px 12px;border:1px solid #fecaca;border-radius:10px;background:#fef2f2;color:#b91c1c;font-size:13px;font-weight:700}
     @media(max-width:767.98px){
       .shell{display:block}
       .sidebar{position:fixed;top:0;bottom:0;height:100vh;max-height:100vh;padding:18px 12px;border-left:0;border-right:1px solid #e5e7eb}
@@ -81,7 +82,6 @@
         ['السائقون', '/admin/drivers', 'id-card'],
         ['الوقود والأسعار', '/admin/fuel-types', 'droplet'],
         ['سجل التدقيق', '/admin/audit-logs', 'clipboard-list'],
-        ['لوحة التشغيل', '/dashboard', 'layout-dashboard'],
       ];
     } elseif ($currentUser?->hasRole('company_admin')) {
       $sidebarTitle = 'إدارة الشركة';
@@ -172,6 +172,7 @@
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="إغلاق"></button>
           </div>
           <div class="modal-body">
+            <div id="form-error" class="form-error hidden" role="alert"></div>
             <div class="row g-3" id="form-fields"></div>
           </div>
           <div class="modal-footer">
@@ -380,7 +381,10 @@ async function api(path, options={}) {
     localStorage.removeItem('petrofleet_user');
     window.location.replace('/login');
   }
-  if(!response.ok) throw new Error(data.message || 'حدث خطأ');
+  if(!response.ok){
+    const fieldError=data?.errors ? Object.values(data.errors).flat().find(Boolean) : null;
+    throw new Error(fieldError || data.message || 'حدث خطأ');
+  }
   return data;
 }
 
@@ -482,6 +486,20 @@ function showMessage(text,success=true){
   setTimeout(()=>el.classList.add('hidden'),5000);
 }
 
+function showFormError(text){
+  const el=document.getElementById('form-error');
+  if(!el)return;
+  el.textContent=text;
+  el.classList.remove('hidden');
+}
+
+function clearFormError(){
+  const el=document.getElementById('form-error');
+  if(!el)return;
+  el.textContent='';
+  el.classList.add('hidden');
+}
+
 function escapeHtml(value){
   return String(value).replace(/[&<>"']/g,character=>({
     '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
@@ -573,6 +591,7 @@ async function openForm(row=null){
   }
   document.getElementById('crud-modal-title').textContent=
     `${creating?'إضافة':'تعديل'} — ${document.querySelector('main .top h1').textContent.trim()}`;
+  clearFormError();
   window.PetroFleetAdminModal.getOrCreateInstance(document.getElementById('crud-modal')).show();
 }
 
@@ -740,12 +759,16 @@ document.getElementById('crud-form').addEventListener('submit',async e=>{
   }
   try{
     const res=await api(path,{method,body:JSON.stringify(body)});
+    clearFormError();
     showMessage(res.message||'تم الحفظ بنجاح',true);
     window.PetroFleetAdminModal.getOrCreateInstance(document.getElementById('crud-modal')).hide();
     e.target.reset();
     await load();
   }
-  catch(err){showMessage(err.message,false)}
+  catch(err){
+    showFormError(err.message);
+    showMessage(err.message,false);
+  }
 });
 if(token)load();else window.location.replace('/login');
 

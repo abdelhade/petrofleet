@@ -269,6 +269,26 @@ class DemoAccountsTest extends TestCase
             'billing_type' => 'prepaid',
         ])->assertOk();
 
+        $this->withToken($token)->postJson('/api/v1/super-admin/companies', [
+            'name' => 'Test Fleet',
+            'admin_username' => 'test_fleet_admin_2',
+            'admin_password' => 'password123',
+        ])->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', 'اسم الشركة مستخدم بالفعل.');
+
+        Company::where('name', 'Test Fleet')->firstOrFail()->delete();
+
+        $this->withToken($token)->postJson('/api/v1/super-admin/companies', [
+            'name' => 'Test Fleet',
+            'admin_username' => 'test_fleet_admin_3',
+            'admin_password' => 'password123',
+        ])->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', 'اسم الشركة مستخدم لشركة موجودة في الأرشيف. يمكن استعادتها من صفحة الشركات المؤرشفة.');
+
+        Company::withTrashed()->where('name', 'Test Fleet')->firstOrFail()->restore();
+
         $this->assertDatabaseHas('users', [
             'username' => 'test_fleet_admin',
             'email' => 'user-'.hash('sha256', 'test_fleet_admin').'@petrofleet.local',
@@ -670,7 +690,8 @@ class DemoAccountsTest extends TestCase
             'password' => 'admin123',
             'mfa_code' => $code,
         ])->assertOk();
-        $this->get('/dashboard')->assertOk();
+        $this->get('/dashboard')->assertRedirect('/admin');
+        $this->get('/admin')->assertOk();
     }
 
     private function generateTotpCodeForTest(string $secret): string
@@ -927,7 +948,8 @@ class DemoAccountsTest extends TestCase
             'password' => 'admin123',
         ])->assertOk()
             ->assertJsonPath('user.role', 'super_admin');
-        $this->get('/dashboard')->assertOk();
+        $this->get('/dashboard')->assertRedirect('/admin');
+        $this->get('/admin')->assertOk();
 
         $this->post('/logout')->assertRedirect('/login');
         $this->app['auth']->forgetGuards();

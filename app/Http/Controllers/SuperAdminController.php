@@ -16,6 +16,7 @@ use App\Models\PosDevice;
 use App\Models\WorkerShift;
 use App\Services\TransactionService;
 use App\Services\AuditService;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -277,6 +278,11 @@ class SuperAdminController extends Controller
      */
     public function storeCompany(Request $request)
     {
+        $request->merge([
+            'name' => trim((string) $request->input('name')),
+            'admin_username' => trim((string) $request->input('admin_username')),
+        ]);
+
         $request->validate([
             'name' => 'required|string|max:150',
             'admin_username' => 'required|string|unique:users,username',
@@ -284,9 +290,26 @@ class SuperAdminController extends Controller
             'billing_type' => 'nullable|in:prepaid,postpaid',
             'initial_balance' => 'nullable|numeric',
             'credit_limit' => 'nullable|numeric',
+        ], [
+            'name.required' => 'اسم الشركة مطلوب',
+            'admin_username.required' => 'اسم مستخدم المدير مطلوب',
+            'admin_username.unique' => 'اسم مستخدم المدير مستخدم بالفعل',
+            'admin_password.required' => 'كلمة مرور المدير مطلوبة',
+            'admin_password.min' => 'كلمة مرور المدير يجب ألا تقل عن 6 أحرف',
         ]);
 
-        return DB::transaction(function () use ($request) {
+        $existingCompany = Company::withTrashed()->where('name', $request->name)->first();
+        if ($existingCompany) {
+            return response()->json([
+                'success' => false,
+                'message' => $existingCompany->trashed()
+                    ? 'اسم الشركة مستخدم لشركة موجودة في الأرشيف. يمكن استعادتها من صفحة الشركات المؤرشفة.'
+                    : 'اسم الشركة مستخدم بالفعل.',
+            ], 422);
+        }
+
+        try {
+            return DB::transaction(function () use ($request) {
             $company = Company::create([
                 'name' => trim($request->name),
                 'tax_number' => $request->tax_number,
@@ -330,7 +353,17 @@ class SuperAdminController extends Controller
                 'message' => 'تم إنشاء الشركة وتكويد حساب مدير الأسطول بنجاح',
                 'companyId' => $company->id,
             ]);
-        });
+            });
+        } catch (QueryException $exception) {
+            if ((string) $exception->getCode() === '23000') {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'اسم الشركة أو اسم مستخدم المدير مستخدم بالفعل.',
+                ], 422);
+            }
+
+            throw $exception;
+        }
     }
 
     /**

@@ -26,6 +26,10 @@ Route::get('/downloads/petrofleet-worker.apk', function () {
 Route::post('/login', [AuthController::class, 'webLogin'])->middleware('throttle:10,1');
 
 Route::get('/dashboard', function () {
+    if (auth()->user()?->hasRole('super_admin')) {
+        return redirect('/admin');
+    }
+
     return view('dashboard');
 })->middleware(['auth', 'permission:transaction.view']);
 
