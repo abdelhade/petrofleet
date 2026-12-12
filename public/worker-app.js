@@ -95,7 +95,11 @@ async function waFetch(url, options = {}) {
     return body;
   }
 
-  return res.json().catch(() => ({ success: false, message: 'استجابة غير صالحة من الخادم' }));
+  const body = await res.json().catch(() => ({ success: false, message: 'تعذر قراءة رد الخادم. حاول مرة أخرى.' }));
+  if (body?.message && /SQLSTATE|Integrity constraint|Duplicate entry|UNIQUE constraint/i.test(String(body.message))) {
+    body.message = 'تعذر إكمال العملية. راجع البيانات ثم أعد المحاولة.';
+  }
+  return body;
 }
 
 function showWorkerAlert(message, type = 'error') {

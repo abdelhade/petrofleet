@@ -428,7 +428,10 @@
             mfaContainer.classList.remove('hidden');
             document.getElementById('mfa-code').focus();
           }
-          showAlert(data.message || 'بيانات الدخول غير صحيحة');
+          const loginMessage = String(data.message || '');
+          showAlert(/SQLSTATE|Integrity constraint|Duplicate entry/i.test(loginMessage)
+            ? 'تعذر تسجيل الدخول الآن. حاول مرة أخرى.'
+            : (loginMessage || 'بيانات الدخول غير صحيحة'));
         }
       } catch (err) {
         showAlert('تعذر إكمال تسجيل الدخول، يرجى المحاولة مرة أخرى');

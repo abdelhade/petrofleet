@@ -16,6 +16,7 @@ use App\Services\TransactionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 
 class CompanyController extends Controller
 {
@@ -117,7 +118,12 @@ class CompanyController extends Controller
         $companyId = $request->tenant_company_id;
 
         $request->validate([
-            'plate_number' => 'required|string|max:50',
+            'plate_number' => [
+                'required',
+                'string',
+                'max:50',
+                Rule::unique('vehicles', 'plate_number')->where('company_id', $companyId),
+            ],
             'model' => 'required|string|max:100',
             'fuel_type_id' => 'required|exists:fuel_types,id',
         ]);

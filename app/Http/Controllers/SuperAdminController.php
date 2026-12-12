@@ -90,13 +90,18 @@ class SuperAdminController extends Controller
     public function archivedCompanies()
     {
         $companies = Company::onlyTrashed()
-            ->withCount(['vehicles', 'drivers'])
+            ->withCount(['vehicles', 'drivers', 'users', 'transactions', 'ledgerEntries'])
             ->with(['users' => function ($q) {
                 $q->where('role', 'company_admin');
             }])
             ->orderByDesc('deleted_at')
             ->get()
             ->map(function ($company) {
+                $blockingRelations = $company->vehicles_count
+                    + $company->drivers_count
+                    + $company->transactions_count
+                    + $company->ledger_entries_count;
+
                 return [
                     'id' => $company->id,
                     'name' => $company->name,
@@ -108,6 +113,10 @@ class SuperAdminController extends Controller
                     'archived_at' => $company->deleted_at,
                     'vehicle_count' => $company->vehicles_count,
                     'driver_count' => $company->drivers_count,
+                    'user_count' => $company->users_count,
+                    'transaction_count' => $company->transactions_count,
+                    'ledger_count' => $company->ledger_entries_count,
+                    'can_force_delete' => $blockingRelations === 0,
                     'admin_username' => $company->users->first()?->username,
                 ];
             });
@@ -148,6 +157,62 @@ class SuperAdminController extends Controller
             'success' => true,
             'message' => 'تمت استعادة الشركة وبياناتها بنجاح',
         ]);
+    }
+
+    public function forceDeleteCompany(Request $request, $id)
+    {
+        $company = Company::onlyTrashed()->findOrFail($id);
+        $blockers = $this->companyForceDeleteBlockers($company);
+
+        if ($blockers !== []) {
+            return response()->json([
+                'success' => false,
+                'message' => 'لا يمكن المسح النهائي لأن الشركة ما زالت مرتبطة بـ '.implode(' و ', $blockers).'.',
+            ], 422);
+        }
+
+        DB::transaction(function () use ($request, $company) {
+            $users = User::where('company_id', $company->id)->get();
+            foreach ($users as $user) {
+                $user->tokens()->delete();
+                $user->notifications()->delete();
+                $user->syncRoles([]);
+                $user->delete();
+            }
+
+            AuditService::record($request, 'company.force_deleted', 'company', $company->id, [
+                'name' => $company->name,
+            ]);
+
+            $company->forceDelete();
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'تم المسح النهائي للشركة بنجاح',
+        ]);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function companyForceDeleteBlockers(Company $company): array
+    {
+        $counts = [
+            'المركبات' => $company->vehicles()->count(),
+            'السائقون' => $company->drivers()->count(),
+            'المعاملات' => $company->transactions()->count(),
+            'القيود المالية' => $company->ledgerEntries()->count(),
+        ];
+
+        $blockers = [];
+        foreach ($counts as $label => $count) {
+            if ($count > 0) {
+                $blockers[] = $label.' ('.$count.')';
+            }
+        }
+
+        return $blockers;
     }
 
     /**
@@ -303,8 +368,8 @@ class SuperAdminController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => $existingCompany->trashed()
-                    ? 'اسم الشركة مستخدم لشركة موجودة في الأرشيف. يمكن استعادتها من صفحة الشركات المؤرشفة.'
-                    : 'اسم الشركة مستخدم بالفعل.',
+                    ? 'هذه الشركة موجودة في الأرشيف. افتح صفحة الشركات المؤرشفة ثم اضغط استعادة.'
+                    : 'اسم الشركة مستخدم بالفعل. اختر اسماً آخر.',
             ], 422);
         }
 
@@ -377,7 +442,7 @@ class SuperAdminController extends Controller
             'credit_limit' => 'nullable|numeric|min:0',
         ]);
 
-        $company = Company::findOrFail($id);
+        $company = Company::withTrashed()->findOrFail($id);
         $before = $company->only(['status', 'billing_type', 'credit_limit']);
 
         if ($request->has('status')) {

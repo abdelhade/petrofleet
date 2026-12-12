@@ -64,6 +64,7 @@ Route::prefix('v1')->group(function () {
             Route::patch('/companies/{id}', [SuperAdminController::class, 'updateCompany']);
             Route::delete('/companies/{id}', [SuperAdminController::class, 'archiveCompany']);
             Route::post('/companies/{id}/restore', [SuperAdminController::class, 'restoreCompany']);
+            Route::delete('/companies/{id}/force', [SuperAdminController::class, 'forceDeleteCompany']);
             Route::post('/companies/{id}/deposit', [SuperAdminController::class, 'deposit']);
 
             Route::get('/stations', [SuperAdminController::class, 'stations']);

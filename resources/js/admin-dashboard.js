@@ -42,10 +42,23 @@ async function fetchResource(path, label, token) {
     });
 
     if (!response.ok) {
-        if (response.status === 401 || response.status === 403) {
-            throw new Error(`تعذر تحميل ${label}: صلاحية الدخول غير كافية أو انتهت الجلسة.`);
+        let payload = {};
+        try {
+            payload = await response.json();
+        } catch {
+            payload = {};
         }
-        throw new Error(`تعذر تحميل ${label} (HTTP ${response.status}).`);
+        if (response.status === 401) {
+            throw new Error('انتهت جلسة الدخول. سجّل الدخول ثم أعد فتح لوحة الإدارة.');
+        }
+        if (response.status === 403) {
+            throw new Error('ليس لديك صلاحية عرض هذه البيانات.');
+        }
+        const apiMessage = String(payload.message || '');
+        if (apiMessage && !/SQLSTATE|Integrity constraint|Duplicate entry|UNIQUE constraint/i.test(apiMessage)) {
+            throw new Error(apiMessage);
+        }
+        throw new Error(`تعذر تحميل ${label}. حاول مرة أخرى.`);
     }
 
     try {

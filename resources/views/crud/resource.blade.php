@@ -366,6 +366,14 @@ const config = {
   'worker-history': { endpoint:'/worker/history', columns:['id','transaction_code','plate_number','liters','total_amount','created_at'], fields:[] }
 };
 
+function friendlyMessage(message, fallback='حدث خطأ. حاول مرة أخرى.'){
+  const text=String(message||'').trim();
+  if(!text || /SQLSTATE|Integrity constraint|Duplicate entry|UNIQUE constraint|Stack trace/i.test(text)){
+    return fallback;
+  }
+  return text;
+}
+
 async function api(path, options={}) {
   if(typeof path!=='string'||!path.startsWith('/')){
     throw new Error('مسار API غير مضبوط لهذه الصفحة');
@@ -375,7 +383,7 @@ async function api(path, options={}) {
     headers:{'Content-Type':'application/json','Accept':'application/json','Authorization':'Bearer '+token,...(options.headers||{})}
   });
   let data;
-  try{data=await response.json()}catch(e){data={success:false,message:'استجابة غير صالحة'}}
+  try{data=await response.json()}catch(e){data={success:false,message:'تعذر قراءة رد الخادم. حاول مرة أخرى.'}}
   if(response.status===401){
     localStorage.removeItem('petrofleet_token');
     localStorage.removeItem('petrofleet_user');
@@ -383,7 +391,7 @@ async function api(path, options={}) {
   }
   if(!response.ok){
     const fieldError=data?.errors ? Object.values(data.errors).flat().find(Boolean) : null;
-    throw new Error(fieldError || data.message || 'حدث خطأ');
+    throw new Error(friendlyMessage(fieldError || data.message, 'تعذر إكمال العملية. راجع البيانات ثم أعد المحاولة.'));
   }
   return data;
 }
@@ -462,7 +470,7 @@ async function load(){
 }
 
 function renderTable(c,data){
-  const canEdit=Boolean(!IS_ARCHIVED&&c.update&&c.fields.length);
+  const canEdit=Boolean(c.update&&c.fields.length);
   const canDelete=Boolean(c.delete);
   const canArchiveCompany=RESOURCE==='companies'&&!IS_ARCHIVED;
   const canRestoreCompany=RESOURCE==='companies'&&IS_ARCHIVED;
@@ -475,7 +483,8 @@ function renderTable(c,data){
     ${canDelete?`<button class="action-icon-button action-icon-button--delete" type="button" onclick="deleteRow(${i})" title="حذف" aria-label="حذف"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>`:''}
     ${canArchiveCompany?`<button class="action-icon-button action-icon-button--delete" type="button" onclick="archiveCompany(${i})" title="حذف الشركة إلى الأرشيف" aria-label="حذف الشركة إلى الأرشيف"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>`:''}
     ${canToggleCompanyStatus?`<button class="action-icon-button action-icon-button--toggle" type="button" onclick="toggleCompanyStatus(${i})" title="${r.status==='active'?'تعطيل الشركة':'تفعيل الشركة'}" aria-label="${r.status==='active'?'تعطيل الشركة':'تفعيل الشركة'}"><i class="fa-solid ${r.status==='active'?'fa-ban':'fa-circle-check'}" aria-hidden="true"></i></button>`:''}
-    ${canRestoreCompany?`<button class="action-icon-button action-icon-button--restore" type="button" onclick="restoreCompany(${i})" title="استعادة الشركة" aria-label="استعادة الشركة"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i></button>`:''}</div></td>
+    ${canRestoreCompany?`<button class="action-icon-button action-icon-button--restore" type="button" onclick="restoreCompany(${i})" title="استعادة الشركة" aria-label="استعادة الشركة"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i></button>`:''}
+    ${canRestoreCompany&&r.can_force_delete?`<button class="action-icon-button action-icon-button--delete" type="button" onclick="forceDeleteCompany(${i})" title="مسح نهائي" aria-label="مسح نهائي"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>`:''}</div></td>
     </tr>`).join(''):`<tr><td colspan="${c.columns.length+1}">لا توجد بيانات</td></tr>`;
   if(typeof lucide!=='undefined')lucide.createIcons();
 }
@@ -636,6 +645,17 @@ async function restoreCompany(index){
       method:'POST'
     });
     showMessage(result.message||'تمت استعادة الشركة بنجاح',true);
+    await load();
+  }catch(error){showMessage(error.message,false)}
+}
+
+async function forceDeleteCompany(index){
+  const company=rows[index];
+  if(!company||RESOURCE!=='companies'||!IS_ARCHIVED||!company.can_force_delete)return;
+  if(!window.confirm(`سيتم مسح الشركة "${company.name}" نهائياً مع حساباتها. لا يمكن استعادتها بعد ذلك. هل تريد المتابعة؟`))return;
+  try{
+    const result=await api(`/super-admin/companies/${company.id}/force`,{method:'DELETE'});
+    showMessage(result.message||'تم المسح النهائي للشركة بنجاح',true);
     await load();
   }catch(error){showMessage(error.message,false)}
 }

@@ -253,6 +253,108 @@ class DemoAccountsTest extends TestCase
             ->assertOk();
     }
 
+    public function test_archived_company_can_be_edited_and_force_deleted_when_it_has_no_relations(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $token = $this->postJson('/api/v1/auth/login', [
+            'username' => 'admin',
+            'password' => 'admin123',
+        ])->assertOk()->json('token');
+
+        $create = $this->withToken($token)->postJson('/api/v1/super-admin/companies', [
+            'name' => 'شركة بلا علاقات',
+            'admin_username' => 'empty_company_admin',
+            'admin_password' => 'password123',
+            'billing_type' => 'prepaid',
+            'initial_balance' => 0,
+        ])->assertOk();
+
+        $companyId = $create->json('companyId');
+        $this->assertNotNull($companyId);
+
+        $this->withToken($token)
+            ->deleteJson('/api/v1/super-admin/companies/'.$companyId)
+            ->assertOk();
+
+        $this->withToken($token)
+            ->getJson('/api/v1/super-admin/companies/archived')
+            ->assertOk()
+            ->assertJsonFragment([
+                'id' => $companyId,
+                'can_force_delete' => true,
+            ]);
+
+        $this->withToken($token)
+            ->patchJson('/api/v1/super-admin/companies/'.$companyId, [
+                'billing_type' => 'postpaid',
+                'credit_limit' => 1500,
+                'status' => 'suspended',
+            ])
+            ->assertOk()
+            ->assertJsonPath('message', 'تم تحديث بيانات الشركة بنجاح');
+
+        $this->assertDatabaseHas('companies', [
+            'id' => $companyId,
+            'billing_type' => 'postpaid',
+            'credit_limit' => 1500,
+            'status' => 'suspended',
+        ]);
+
+        $this->withToken($token)
+            ->deleteJson('/api/v1/super-admin/companies/'.$companyId.'/force')
+            ->assertOk()
+            ->assertJsonPath('message', 'تم المسح النهائي للشركة بنجاح');
+
+        $this->assertDatabaseMissing('companies', ['id' => $companyId]);
+        $this->assertDatabaseMissing('users', ['username' => 'empty_company_admin']);
+
+        $this->withToken($token)->postJson('/api/v1/super-admin/companies', [
+            'name' => 'شركة بلا علاقات',
+            'admin_username' => 'empty_company_admin_new',
+            'admin_password' => 'password123',
+        ])->assertOk();
+    }
+
+    public function test_archived_company_with_relations_cannot_be_force_deleted(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $token = $this->postJson('/api/v1/auth/login', [
+            'username' => 'admin',
+            'password' => 'admin123',
+        ])->assertOk()->json('token');
+
+        $company = Company::where('name', 'شركة النور')->firstOrFail();
+
+        $this->withToken($token)
+            ->deleteJson('/api/v1/super-admin/companies/'.$company->id)
+            ->assertOk();
+
+        $this->withToken($token)
+            ->getJson('/api/v1/super-admin/companies/archived')
+            ->assertOk()
+            ->assertJsonFragment([
+                'id' => $company->id,
+                'can_force_delete' => false,
+            ]);
+
+        $this->withToken($token)
+            ->deleteJson('/api/v1/super-admin/companies/'.$company->id.'/force')
+            ->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', 'لا يمكن المسح النهائي لأن الشركة ما زالت مرتبطة بـ المركبات (1) و السائقون (1).');
+
+        $this->assertSoftDeleted('companies', ['id' => $company->id]);
+        $this->assertDatabaseHas('users', ['username' => 'alnoor_admin']);
+
+        $this->withToken($token)
+            ->deleteJson('/api/v1/super-admin/companies/'.$company->id.'/force')
+            ->assertStatus(422);
+
+        Company::onlyTrashed()->findOrFail($company->id)->restore();
+    }
+
     public function test_admin_can_create_users_with_legacy_auth_columns(): void
     {
         $this->seed(DatabaseSeeder::class);
@@ -275,7 +377,7 @@ class DemoAccountsTest extends TestCase
             'admin_password' => 'password123',
         ])->assertStatus(422)
             ->assertJsonPath('success', false)
-            ->assertJsonPath('message', 'اسم الشركة مستخدم بالفعل.');
+            ->assertJsonPath('message', 'اسم الشركة مستخدم بالفعل. اختر اسماً آخر.');
 
         Company::where('name', 'Test Fleet')->firstOrFail()->delete();
 
@@ -285,7 +387,7 @@ class DemoAccountsTest extends TestCase
             'admin_password' => 'password123',
         ])->assertStatus(422)
             ->assertJsonPath('success', false)
-            ->assertJsonPath('message', 'اسم الشركة مستخدم لشركة موجودة في الأرشيف. يمكن استعادتها من صفحة الشركات المؤرشفة.');
+            ->assertJsonPath('message', 'هذه الشركة موجودة في الأرشيف. افتح صفحة الشركات المؤرشفة ثم اضغط استعادة.');
 
         Company::withTrashed()->where('name', 'Test Fleet')->firstOrFail()->restore();
 
@@ -806,6 +908,13 @@ class DemoAccountsTest extends TestCase
             ->assertSee('export-pdf')
             ->assertDontSee('تطبيق العامل');
 
+        $this->actingAs($admin)
+            ->get('/admin/companies/archived')
+            ->assertOk()
+            ->assertSee('forceDeleteCompany')
+            ->assertSee('مسح نهائي')
+            ->assertSee('can_force_delete');
+
         foreach ([
             '/admin',
             '/admin/companies',
@@ -923,6 +1032,36 @@ class DemoAccountsTest extends TestCase
         $this->withToken($token)->patchJson('/api/v1/super-admin/devices/'.$deviceId, [
             'status' => 'inactive',
         ])->assertOk();
+    }
+
+    public function test_api_errors_use_clear_arabic_messages(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $this->postJson('/api/v1/auth/login', [])
+            ->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', 'اسم المستخدم مطلوب.');
+
+        $this->getJson('/api/v1/auth/me')
+            ->assertUnauthorized()
+            ->assertJsonPath('message', 'انتهت جلسة الدخول. سجّل الدخول مرة أخرى.');
+
+        $token = $this->postJson('/api/v1/auth/login', [
+            'username' => 'admin',
+            'password' => 'admin123',
+        ])->assertOk()->json('token');
+
+        $duplicate = $this->withToken($token)->postJson('/api/v1/super-admin/companies', [
+            'name' => 'شركة النور',
+            'admin_username' => 'clear_message_admin',
+            'admin_password' => 'password123',
+        ])->assertStatus(422)
+            ->assertJsonPath('success', false);
+
+        $this->assertStringNotContainsString('SQLSTATE', (string) $duplicate->json('message'));
+        $this->assertStringNotContainsString('Duplicate entry', (string) $duplicate->json('message'));
+        $this->assertSame('اسم الشركة مستخدم بالفعل. اختر اسماً آخر.', $duplicate->json('message'));
     }
 
     public function test_web_login_creates_session_and_logout_revokes_both_auth_states(): void

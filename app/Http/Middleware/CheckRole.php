@@ -21,7 +21,7 @@ class CheckRole
         if (!$user || !$user->hasAnyRole($roles)) {
             return response()->json([
                 'success' => false,
-                'message' => 'ليس لديك صلاحية للوصول (الصلاحيات المطلوبة: ' . implode(', ', $roles) . ')'
+                'message' => 'ليس لديك صلاحية للدخول إلى هذه الصفحة.'
             ], 403);
         }
 

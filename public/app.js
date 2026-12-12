@@ -261,14 +261,17 @@ async function authFetch(url, options = {}) {
       localStorage.removeItem('petrofleet_user');
       window.location.replace('/login');
     }
-    throw new Error(`استجابة غير متوقعة من الخادم (${res.status})`);
+    throw new Error('تعذر الاتصال بالخادم. حدّث الصفحة ثم أعد المحاولة.');
   }
 
   let data;
   try {
     data = await res.json();
   } catch {
-    throw new Error(`تعذر قراءة استجابة الخادم (${res.status})`);
+    throw new Error('تعذر قراءة رد الخادم. حاول مرة أخرى.');
+  }
+  if (data?.message && /SQLSTATE|Integrity constraint|Duplicate entry|UNIQUE constraint/i.test(String(data.message))) {
+    data.message = 'تعذر إكمال العملية. راجع البيانات ثم أعد المحاولة.';
   }
   return data;
 }
