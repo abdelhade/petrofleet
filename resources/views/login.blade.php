@@ -4,83 +4,341 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="csrf-token" content="{{ csrf_token() }}">
-  <title>تسجيل الدخول | PETROFLEET</title>
-  @vite('resources/css/app.css')
+  <title>تسجيل الدخول | PETRO FLEET</title>
+  <link rel="icon" href="/favicon.ico">
   <script src="https://unpkg.com/lucide@latest"></script>
-  <link rel="stylesheet" href="/style.css">
-</head>
-<body class="bg-neutral-50 text-neutral-900 min-h-screen flex flex-col justify-between p-4 sm:p-6 selection:bg-[#0047AB] selection:text-white">
+  <style>
+    :root {
+      --ink: #111827;
+      --cobalt: #0047AB;
+      --line: #e5e7eb;
+      --muted: #6b7280;
+      --soft: #f8fafc;
+    }
 
-  <!-- Minimal Top Bar -->
-  <div class="w-full max-w-md mx-auto flex items-center justify-between pt-2">
-    <a href="/" class="flex items-center gap-2 text-neutral-900 hover:text-[#0047AB] transition">
-      <div class="w-8 h-8 rounded-lg bg-neutral-900 text-white flex items-center justify-center">
-        <i data-lucide="fuel" class="w-4 h-4"></i>
-      </div>
-      <span class="font-black text-base tracking-tight">PETROFLEET</span>
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      min-height: 100%;
+    }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background: #ffffff;
+      color: var(--ink);
+      font-family: Arial, "Segoe UI", Tahoma, sans-serif;
+    }
+
+    .hidden { display: none !important; }
+
+    .topbar {
+      width: min(920px, 100%);
+      margin: 0 auto;
+      padding: 1.35rem 1.25rem 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    .download-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      background: var(--ink);
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      text-decoration: none;
+      box-shadow: 0 10px 22px rgba(17, 24, 39, 0.14);
+      transition: background 0.2s ease, transform 0.2s ease;
+    }
+
+    .download-icon:hover {
+      background: var(--cobalt);
+      transform: translateY(-1px);
+    }
+
+    .download-icon svg {
+      width: 22px;
+      height: 22px;
+    }
+
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 0.86rem;
+      font-weight: 700;
+      transition: color 0.2s ease;
+    }
+
+    .back-link:hover { color: var(--ink); }
+
+    .back-link svg {
+      width: 16px;
+      height: 16px;
+    }
+
+    .shell {
+      flex: 1;
+      width: min(440px, calc(100% - 2rem));
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 1.5rem 0 2rem;
+    }
+
+    .brand {
+      direction: ltr;
+      display: flex;
+      justify-content: center;
+      align-items: baseline;
+      gap: 0.32em;
+      margin: 0 0 1.6rem;
+      line-height: 1;
+      user-select: none;
+    }
+
+    .brand span {
+      font-size: clamp(1.7rem, 6vw, 2.35rem);
+      font-weight: 900;
+      letter-spacing: -0.04em;
+    }
+
+    .brand .fleet { color: var(--cobalt); }
+
+    .card {
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 28px;
+      padding: 1.7rem 1.4rem 1.5rem;
+      box-shadow: 0 18px 40px rgba(17, 24, 39, 0.06);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.45rem;
+      font-weight: 900;
+    }
+
+    .lead {
+      margin: 0.4rem 0 1.35rem;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    #login-alert {
+      margin-bottom: 1rem;
+      padding: 0.8rem 0.9rem;
+      border-radius: 14px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      border: 1px solid transparent;
+    }
+
+    #login-alert svg {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+    }
+
+    .bg-red-50 { background: #fef2f2; }
+    .border-red-200 { border-color: #fecaca; }
+    .text-red-700 { color: #b91c1c; }
+    .bg-emerald-50 { background: #ecfdf5; }
+    .border-emerald-200 { border-color: #a7f3d0; }
+    .text-emerald-800 { color: #065f46; }
+
+    form {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 0.45rem;
+      font-size: 0.82rem;
+      font-weight: 800;
+      color: #374151;
+    }
+
+    input {
+      width: 100%;
+      border: 1px solid var(--line);
+      background: var(--soft);
+      border-radius: 14px;
+      padding: 0.95rem 1rem;
+      font-size: 0.95rem;
+      color: var(--ink);
+      outline: none;
+      transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    input::placeholder { color: #9ca3af; }
+
+    input:focus {
+      background: #fff;
+      border-color: var(--cobalt);
+      box-shadow: 0 0 0 4px rgba(0, 71, 171, 0.12);
+    }
+
+    .password-wrap { position: relative; }
+
+    .password-wrap input { padding-left: 2.8rem; }
+
+    .eye-btn {
+      position: absolute;
+      inset-block: 0;
+      left: 0;
+      width: 2.8rem;
+      border: 0;
+      background: transparent;
+      color: #9ca3af;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .eye-btn:hover { color: var(--ink); }
+
+    .eye-btn svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    #submit-btn {
+      margin-top: 0.35rem;
+      width: 100%;
+      border: 0;
+      border-radius: 16px;
+      background: var(--cobalt);
+      color: #fff;
+      font-size: 1rem;
+      font-weight: 800;
+      padding: 0.98rem 1rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      cursor: pointer;
+      box-shadow: 0 14px 28px rgba(0, 71, 171, 0.18);
+      transition: background 0.2s ease, transform 0.2s ease;
+    }
+
+    #submit-btn:hover:not(:disabled) {
+      background: var(--ink);
+      transform: translateY(-1px);
+    }
+
+    #submit-btn:disabled {
+      opacity: 0.75;
+      cursor: wait;
+    }
+
+    #submit-btn:focus-visible,
+    .download-icon:focus-visible,
+    .back-link:focus-visible,
+    .eye-btn:focus-visible {
+      outline: 2px solid var(--cobalt);
+      outline-offset: 3px;
+    }
+
+    footer {
+      padding: 0 1rem 1.2rem;
+      text-align: center;
+      color: #9ca3af;
+      font-size: 0.75rem;
+    }
+
+    .animate-spin {
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    @media (min-width: 640px) {
+      .card { padding: 2rem 1.8rem 1.7rem; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a href="{{ route('download.worker-app') }}"
+      class="download-icon"
+      download="petrofleet-worker.apk"
+      aria-label="تحميل التطبيق"
+      title="تحميل التطبيق">
+      <i data-lucide="download"></i>
     </a>
-    <a href="/" class="text-xs font-bold text-neutral-500 hover:text-neutral-900 flex items-center gap-1 transition">
-      <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+    <a href="/" class="back-link">
+      <i data-lucide="arrow-right"></i>
       <span>رجوع</span>
     </a>
-  </div>
+  </header>
 
-  <!-- Focused Login Card -->
-  <main class="w-full max-w-md mx-auto my-auto py-8">
-    <div class="bg-white border border-neutral-200 rounded-3xl p-6 sm:p-8 shadow-sm space-y-6">
-      
-      <div>
-        <h1 class="text-xl font-black text-neutral-900">تسجيل الدخول</h1>
-        <p class="text-xs text-neutral-500 mt-1">أدخل بيانات حسابك للمتابعة</p>
-      </div>
+  <main class="shell">
+    <p class="brand" aria-label="PETRO FLEET">
+      <span>PETRO</span>
+      <span class="fleet">FLEET</span>
+    </p>
 
-      <!-- Alert Box -->
-      <div id="login-alert" class="hidden p-3 rounded-xl text-xs font-bold flex items-center gap-2 border">
-        <i id="alert-icon" data-lucide="alert-circle" class="w-4 h-4 flex-shrink-0"></i>
+    <section class="card">
+      <h1>تسجيل الدخول</h1>
+      <p class="lead">أدخل بيانات حسابك للمتابعة</p>
+
+      <div id="login-alert" class="hidden" role="alert" aria-live="polite">
+        <i id="alert-icon" data-lucide="alert-circle"></i>
         <span id="alert-msg"></span>
       </div>
 
-      <!-- Form -->
-      <form id="login-form" class="space-y-4" onsubmit="handleFormSubmit(event)">
+      <form id="login-form" onsubmit="handleFormSubmit(event)">
         <div>
-          <label for="username" class="block text-xs font-bold text-neutral-700 mb-1.5">اسم المستخدم</label>
-          <input type="text" id="username" required placeholder="username"
-            class="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-4 py-3 text-sm text-neutral-900 focus:outline-none focus:bg-white focus:border-[#0047AB] transition">
+          <label for="username">اسم المستخدم</label>
+          <input type="text" id="username" name="username" required autocomplete="username" placeholder="اسم المستخدم">
         </div>
 
         <div>
-          <label for="password" class="block text-xs font-bold text-neutral-700 mb-1.5">كلمة المرور</label>
-          <div class="relative">
-            <input type="password" id="password" required placeholder="••••••••"
-              class="w-full bg-neutral-50 border border-neutral-200 rounded-xl pl-10 pr-4 py-3 text-sm text-neutral-900 focus:outline-none focus:bg-white focus:border-[#0047AB] transition">
-            <button type="button" onclick="togglePasswordVisibility()" class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-neutral-400 hover:text-neutral-900">
-              <i id="eye-icon" data-lucide="eye" class="w-4 h-4"></i>
+          <label for="password">كلمة المرور</label>
+          <div class="password-wrap">
+            <input type="password" id="password" name="password" required autocomplete="current-password" placeholder="كلمة المرور">
+            <button type="button" class="eye-btn" onclick="togglePasswordVisibility()" aria-label="إظهار كلمة المرور">
+              <i id="eye-icon" data-lucide="eye"></i>
             </button>
           </div>
         </div>
 
         <div id="mfa-code-container" class="hidden">
-          <label for="mfa-code" class="block text-xs font-bold text-neutral-700 mb-1.5">رمز المصادقة الثنائية</label>
-          <input type="text" id="mfa-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"
-            class="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-4 py-3 text-sm text-neutral-900 focus:outline-none focus:bg-white focus:border-[#0047AB] transition">
+          <label for="mfa-code">رمز المصادقة الثنائية</label>
+          <input type="text" id="mfa-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="000000">
         </div>
 
-        <button type="submit" id="submit-btn"
-          class="w-full py-3.5 rounded-xl bg-[#0047AB] hover:bg-neutral-900 text-white font-bold text-sm transition flex items-center justify-center gap-2">
-          <span id="btn-text">دخول</span>
-          <svg id="btn-spinner" class="hidden animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+        <button type="submit" id="submit-btn">
+          <span id="btn-text">تسجيل الدخول</span>
+          <svg id="btn-spinner" class="hidden animate-spin" width="16" height="16" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" opacity="0.25"></circle>
+            <path fill="currentColor" opacity="0.75" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
           </svg>
         </button>
       </form>
-
-    </div>
+    </section>
   </main>
 
-  <footer class="text-center text-[11px] text-neutral-400 pb-2">
-    URCA - م. عبدالهادي العدوي • محطة بترومين أجا
-  </footer>
+  <footer>URCA · محطة بترومين أجا</footer>
 
   <script>
     document.addEventListener('DOMContentLoaded', () => {
@@ -90,12 +348,15 @@
     function togglePasswordVisibility() {
       const passInput = document.getElementById('password');
       const eyeIcon = document.getElementById('eye-icon');
+      const eyeBtn = document.querySelector('.eye-btn');
       if (passInput.type === 'password') {
         passInput.type = 'text';
         eyeIcon.setAttribute('data-lucide', 'eye-off');
+        eyeBtn.setAttribute('aria-label', 'إخفاء كلمة المرور');
       } else {
         passInput.type = 'password';
         eyeIcon.setAttribute('data-lucide', 'eye');
+        eyeBtn.setAttribute('aria-label', 'إظهار كلمة المرور');
       }
       if (window.lucide) window.lucide.createIcons();
     }
@@ -126,7 +387,7 @@
         btnSpinner.classList.remove('hidden');
         submitBtn.disabled = true;
       } else {
-        btnText.textContent = 'دخول';
+        btnText.textContent = 'تسجيل الدخول';
         btnSpinner.classList.add('hidden');
         submitBtn.disabled = false;
       }
@@ -180,7 +441,6 @@
       const password = document.getElementById('password').value;
       executeLogin(username, password);
     }
-
   </script>
 </body>
 </html>
