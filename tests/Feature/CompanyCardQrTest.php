@@ -47,6 +47,14 @@ class CompanyCardQrTest extends TestCase
                 'qr_payload' => $vehicle->qrPayload(),
             ]);
 
+        $this->withToken($token)->getJson('/api/v1/company/vehicles')
+            ->assertOk()
+            ->assertJsonFragment([
+                'id' => $vehicle->id,
+                'tag_uid' => 'NFC-CARD-QR-001',
+                'qr_payload' => $vehicle->qrPayload(),
+            ]);
+
         $this->withToken($token)->getJson('/api/v1/company/cards')
             ->assertOk()
             ->assertJsonFragment(['tag_uid' => 'NFC-CARD-QR-001']);

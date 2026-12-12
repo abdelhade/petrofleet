@@ -41,6 +41,22 @@ class DemoAccountsTest extends TestCase
         }
     }
 
+    public function test_company_profile_includes_flattened_identity_fields_for_dashboard(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $login = $this->postJson('/api/v1/auth/login', [
+            'username' => 'alnoor_admin',
+            'password' => 'password123',
+        ])->assertOk();
+
+        $this->withToken($login->json('token'))
+            ->getJson('/api/v1/auth/me')
+            ->assertOk()
+            ->assertJsonPath('user.company_name', $login->json('user.company_name'))
+            ->assertJsonPath('user.billing_type', $login->json('user.billing_type'));
+    }
+
     public function test_super_admin_dashboard_resources_return_json(): void
     {
         $this->seed(DatabaseSeeder::class);

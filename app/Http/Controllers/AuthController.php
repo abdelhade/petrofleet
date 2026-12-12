@@ -237,6 +237,10 @@ class AuthController extends Controller
             'user' => array_merge($user->toArray(), [
                 'roles' => $roles,
                 'permissions' => $user->getAllPermissions()->pluck('name')->all(),
+                'company_name' => $user->company?->name,
+                'company_balance' => $user->company?->balance,
+                'billing_type' => $user->company?->billing_type,
+                'station_name' => $user->station?->name,
             ]),
         ]);
     }

@@ -1005,7 +1005,17 @@ async function loadCompanyVehicles() {
     const tbody = document.getElementById('ca-vehicles-table-body');
     tbody.innerHTML = '';
 
-    res.data.forEach(v => {
+    for (const v of res.data) {
+      let qrImage = null;
+      try {
+        if (!v.qr_payload || !window.PetroFleetQRCode?.toDataURL) {
+          throw new Error('بيانات أو مكتبة QR غير متاحة');
+        }
+        qrImage = await window.PetroFleetQRCode.toDataURL(v.qr_payload, { width: 180, margin: 2 });
+      } catch (error) {
+        console.error(`Vehicle QR generation failed for vehicle ${v.id}:`, error);
+      }
+
       const tr = document.createElement('tr');
       tr.className = 'hover:bg-neutral-50 transition';
       tr.innerHTML = `
@@ -1026,6 +1036,14 @@ async function loadCompanyVehicles() {
             : `<span class="text-xs text-neutral-500">غير مربوط</span>`
           }
         </td>
+        <td class="p-2 text-center">
+          ${qrImage
+            ? `<a href="${qrImage}" download="petrofleet-vehicle-${Number(v.id)}-qr.png" title="تحميل رمز QR للسيارة">
+                 <img src="${qrImage}" alt="رمز QR" width="96" height="96" class="inline-block rounded border border-neutral-200">
+               </a>`
+            : '<span class="text-xs text-red-700" role="alert">تعذر إنشاء QR</span>'
+          }
+        </td>
         <td class="p-3.5 font-mono text-neutral-700">${Number(v.max_liters_per_tx)} لتر</td>
         <td class="p-3.5 font-mono text-neutral-700">${Number(v.daily_limit_liters)} لتر</td>
         <td class="p-3.5 font-mono text-neutral-700">${Number(v.monthly_limit_liters)} لتر</td>
@@ -1044,7 +1062,7 @@ async function loadCompanyVehicles() {
         { label: v.tag_uid ? 'تحديث NFC' : 'ربط NFC', tone: 'neutral', action: () => openPairNfcModal(v.id, v.plate_number) }
       ]);
       tbody.appendChild(tr);
-    });
+    }
 
     if (window.lucide) window.lucide.createIcons();
   } catch (err) {

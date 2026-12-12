@@ -97,6 +97,7 @@ class CompanyController extends Controller
                     'fuel_code' => $v->fuelType?->code,
                     'price_per_liter' => $v->fuelType?->price_per_liter,
                     'tag_uid' => $v->nfcTag?->tag_uid,
+                    'qr_payload' => $v->qrPayload(),
                     'max_liters_per_tx' => $v->max_liters_per_tx,
                     'daily_limit_liters' => $v->daily_limit_liters,
                     'monthly_limit_liters' => $v->monthly_limit_liters,
