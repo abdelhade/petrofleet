@@ -6,6 +6,7 @@
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>PETROFLEET | لوحة التشغيل</title>
   @vite('resources/css/app.css')
+  @vite('resources/js/app.js')
   <script src="https://unpkg.com/lucide@latest"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <link rel="stylesheet" href="/style.css">
@@ -395,6 +396,8 @@
 
     </div>
 
+    </div>
+
     <!-- VIEW 2: COMPANY ADMIN -->
     <div id="view-company-admin" class="space-y-5 view-section hidden">
       
@@ -457,6 +460,7 @@
                   <th class="p-3">الطراز</th>
                   <th class="p-3">الوقود</th>
                   <th class="p-3">NFC</th>
+                  <th class="p-3">QR</th>
                   <th class="p-3">حد العملية</th>
                   <th class="p-3">يومي</th>
                   <th class="p-3">شهري</th>
