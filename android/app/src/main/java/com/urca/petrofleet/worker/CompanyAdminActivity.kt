@@ -43,6 +43,8 @@ class CompanyAdminActivity : AppCompatActivity() {
     private var selectedSection = Section.HOME
     private var permissions = emptySet<String>()
     private var requestVersion = 0
+    private var reportTable: ReportTable? = null
+    private var pendingExport: ByteArray? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
@@ -78,6 +80,8 @@ class CompanyAdminActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnAdminRefresh).setOnClickListener { loadSection() }
         findViewById<Button>(R.id.btnAdminAdd).setOnClickListener { addCurrentItem() }
         findViewById<Button>(R.id.btnAdminLogout).setOnClickListener { logout() }
+        findViewById<Button>(R.id.btnAdminExportExcel).setOnClickListener { exportReport(excel = true) }
+        findViewById<Button>(R.id.btnAdminExportPdf).setOnClickListener { exportReport(excel = false) }
 
         loadPermissions()
     }
@@ -138,6 +142,8 @@ class CompanyAdminActivity : AppCompatActivity() {
             return
         }
         selectedSection = section
+        reportTable = null
+        updateExportActions()
         tvSectionTitle.text = section.title
         tvSectionHint.text = section.hint
         tvAlert.visibility = View.GONE
@@ -372,6 +378,8 @@ class CompanyAdminActivity : AppCompatActivity() {
             showError("ليست لديك صلاحية لعرض هذا القسم")
             return
         }
+        reportTable = null
+        updateExportActions()
         val version = ++requestVersion
         content.removeAllViews()
         addMessage("جاري تحميل البيانات...")
@@ -391,9 +399,96 @@ class CompanyAdminActivity : AppCompatActivity() {
                 Section.VEHICLES -> renderVehicles(result.body.optJSONArray("data") ?: JSONArray())
                 Section.DRIVERS -> renderDrivers(result.body.optJSONArray("data") ?: JSONArray())
                 Section.TRANSACTIONS -> renderTransactions(result.body.optJSONArray("data") ?: JSONArray())
-                Section.REPORTS -> renderReports(data)
+                Section.REPORTS -> {
+                    reportTable = createReportTable(data)
+                    updateExportActions()
+                    renderReports(data)
+                }
             }
         }
+    }
+
+    private fun createReportTable(data: JSONObject): ReportTable {
+        val summary = data.optJSONObject("summary") ?: JSONObject()
+        val rows = data.optJSONArray("by_vehicle") ?: JSONArray()
+        val tableRows = (0 until rows.length()).mapNotNull { index ->
+            val entry = rows.optJSONObject(index) ?: return@mapNotNull null
+            val vehicle = entry.optJSONObject("vehicle") ?: JSONObject()
+            listOf(
+                vehicle.optString("plate_number").ifBlank { "مركبة" },
+                entry.optInt("tx_count").toString(),
+                formatLiters(entry.optDouble("liters")),
+                formatCurrency(entry.optDouble("sales"))
+            )
+        }
+        return ReportTable(
+            title = "تقرير الشركة - ${tvCompanyName.text}",
+            summary = listOf(
+                "إجمالي العمليات" to summary.optInt("transactions").toString(),
+                "إجمالي الاستهلاك" to formatLiters(summary.optDouble("liters")),
+                "إجمالي التكلفة" to formatCurrency(summary.optDouble("sales"))
+            ),
+            headers = listOf("المركبة", "العمليات", "الكمية", "التكلفة"),
+            rows = tableRows
+        )
+    }
+
+    private fun updateExportActions() {
+        findViewById<LinearLayout>(R.id.layoutAdminReportExports).visibility =
+            if (selectedSection == Section.REPORTS && reportTable != null) View.VISIBLE else View.GONE
+    }
+
+    private fun exportReport(excel: Boolean) {
+        val table = reportTable ?: return showError("حمّل التقرير قبل تصديره")
+        val bytes = try {
+            if (excel) ReportExport.toXlsx(table) else ReportExport.toPdf(table)
+        } catch (error: Exception) {
+            showError("تعذر تجهيز التقرير: ${error.localizedMessage ?: "خطأ غير معروف"}")
+            return
+        }
+        pendingExport = bytes
+        val extension = if (excel) "xlsx" else "pdf"
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = if (excel) {
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            } else {
+                "application/pdf"
+            }
+            putExtra(Intent.EXTRA_TITLE, "petrofleet-company-report.$extension")
+        }
+        try {
+            startActivityForResult(intent, REPORT_EXPORT_REQUEST)
+        } catch (error: Exception) {
+            pendingExport = null
+            showError("تعذر فتح نافذة حفظ الملف: ${error.localizedMessage ?: "غير متاحة"}")
+        }
+    }
+
+    @Deprecated("Use the document creation activity result API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REPORT_EXPORT_REQUEST) return
+        val bytes = pendingExport
+        pendingExport = null
+        if (resultCode != RESULT_OK || bytes == null) return
+        val uri = data?.data
+        if (uri == null) {
+            showError("لم يتم اختيار مكان لحفظ الملف")
+            return
+        }
+        try {
+            val output = contentResolver.openOutputStream(uri)
+                ?: throw java.io.IOException("تعذر فتح الملف للكتابة")
+            output.use { it.write(bytes) }
+            Toast.makeText(this, "تم حفظ التقرير بنجاح", Toast.LENGTH_SHORT).show()
+        } catch (error: Exception) {
+            showError("تعذر حفظ التقرير: ${error.localizedMessage ?: "خطأ في الملف"}")
+        }
+    }
+
+    private companion object {
+        const val REPORT_EXPORT_REQUEST = 4201
     }
 
     private fun renderDashboard(data: JSONObject) {
