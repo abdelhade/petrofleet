@@ -6,6 +6,7 @@ import android.graphics.pdf.PdfDocument
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextDirectionHeuristics
+import android.text.TextPaint
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -22,7 +23,7 @@ object ReportExport {
         val xmlRows = mutableListOf<List<String>>()
         xmlRows += listOf(table.title)
         table.summary.forEach { (label, value) -> xmlRows += listOf(label, value) }
-        xmlRows += emptyList()
+        xmlRows += emptyList<String>()
         xmlRows += table.headers
         xmlRows += table.rows
 
@@ -81,7 +82,7 @@ object ReportExport {
         }
 
         fun drawParagraph(text: String, size: Float, bold: Boolean, spacing: Int) {
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = android.graphics.Color.rgb(17, 24, 39)
                 textSize = size
                 typeface = if (bold) Typeface.create("sans-serif", Typeface.BOLD) else Typeface.create("sans-serif", Typeface.NORMAL)
