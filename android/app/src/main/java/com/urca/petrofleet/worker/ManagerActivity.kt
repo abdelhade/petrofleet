@@ -36,6 +36,8 @@ class ManagerActivity : AppCompatActivity() {
     private var selectedSection = Section.HOME
     private var isSuperAdmin = false
     private var requestVersion = 0
+    private var reportTable: ReportTable? = null
+    private var pendingExport: ByteArray? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
@@ -68,6 +70,8 @@ class ManagerActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnManagerReports).setOnClickListener { showSection(Section.REPORTS) }
         findViewById<Button>(R.id.btnManagerRefresh).setOnClickListener { loadSection() }
         findViewById<Button>(R.id.btnManagerLogout).setOnClickListener { logout() }
+        findViewById<Button>(R.id.btnManagerExportExcel).setOnClickListener { exportReport(excel = true) }
+        findViewById<Button>(R.id.btnManagerExportPdf).setOnClickListener { exportReport(excel = false) }
 
         loadPermissions()
     }
@@ -120,6 +124,8 @@ class ManagerActivity : AppCompatActivity() {
 
     private fun showSection(section: Section) {
         selectedSection = section
+        reportTable = null
+        updateExportActions()
         tvSectionTitle.text = when (section) {
             Section.PEOPLE -> if (isSuperAdmin) "الشركات" else "العاملون"
             Section.ASSETS -> if (isSuperAdmin) "المحطات" else "الأجهزة"
@@ -159,6 +165,8 @@ class ManagerActivity : AppCompatActivity() {
 
     private fun loadSection() {
         val section = selectedSection
+        reportTable = null
+        updateExportActions()
         val version = ++requestVersion
         content.removeAllViews()
         addMessage("جاري تحميل البيانات...")
@@ -177,9 +185,117 @@ class ManagerActivity : AppCompatActivity() {
                 Section.PEOPLE -> if (isSuperAdmin) renderCompanies(listFrom(result)) else renderWorkers(listFrom(result))
                 Section.ASSETS -> if (isSuperAdmin) renderStations(listFrom(result)) else renderDevices(listFrom(result))
                 Section.TRANSACTIONS -> renderTransactions(listFrom(result))
-                Section.REPORTS -> renderReports(result.body.optJSONObject("data") ?: JSONObject())
+                Section.REPORTS -> {
+                    val data = result.body.optJSONObject("data") ?: JSONObject()
+                    reportTable = createReportTable(data)
+                    updateExportActions()
+                    renderReports(data)
+                }
             }
         }
+    }
+
+    private fun createReportTable(data: JSONObject): ReportTable {
+        val summary = data.optJSONObject("summary") ?: JSONObject()
+        val tableRows = mutableListOf<List<String>>()
+        if (isSuperAdmin) {
+            appendReportRows(data.optJSONArray("by_station"), "station", "محطة", tableRows)
+            appendReportRows(data.optJSONArray("by_company"), "company", "شركة", tableRows)
+        } else {
+            appendReportRows(data.optJSONArray("by_worker"), "attendant", "عامل", tableRows)
+        }
+        return ReportTable(
+            title = "تقرير ${tvScopeName.text}",
+            summary = listOf(
+                "إجمالي العمليات" to summary.optInt("transactions").toString(),
+                "إجمالي الاستهلاك" to formatLiters(summary.optDouble("liters")),
+                "إجمالي المبيعات" to formatCurrency(summary.optDouble("sales"))
+            ),
+            headers = listOf("المحطة أو العامل", "العمليات", "الكمية", "المبيعات"),
+            rows = tableRows
+        )
+    }
+
+    private fun appendReportRows(
+        entries: JSONArray?,
+        nestedKey: String,
+        labelPrefix: String,
+        output: MutableList<List<String>>
+    ) {
+        val rows = entries ?: return
+        for (index in 0 until rows.length()) {
+            val entry = rows.optJSONObject(index) ?: continue
+            val item = entry.optJSONObject(nestedKey) ?: JSONObject()
+            val name = if (nestedKey == "attendant") {
+                item.optString("full_name")
+            } else {
+                item.optString("name")
+            }.ifBlank { labelPrefix }
+            output += listOf(
+                "$labelPrefix: $name",
+                entry.optInt("tx_count").toString(),
+                formatLiters(entry.optDouble("liters")),
+                formatCurrency(entry.optDouble("sales"))
+            )
+        }
+    }
+
+    private fun updateExportActions() {
+        findViewById<LinearLayout>(R.id.layoutManagerReportExports).visibility =
+            if (selectedSection == Section.REPORTS && reportTable != null) View.VISIBLE else View.GONE
+    }
+
+    private fun exportReport(excel: Boolean) {
+        val table = reportTable ?: return showError("حمّل التقرير قبل تصديره")
+        val bytes = try {
+            if (excel) ReportExport.toXlsx(table) else ReportExport.toPdf(table)
+        } catch (error: Exception) {
+            showError("تعذر تجهيز التقرير: ${error.localizedMessage ?: "خطأ غير معروف"}")
+            return
+        }
+        pendingExport = bytes
+        val extension = if (excel) "xlsx" else "pdf"
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = if (excel) {
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            } else {
+                "application/pdf"
+            }
+            putExtra(Intent.EXTRA_TITLE, "petrofleet-manager-report.$extension")
+        }
+        try {
+            startActivityForResult(intent, REPORT_EXPORT_REQUEST)
+        } catch (error: Exception) {
+            pendingExport = null
+            showError("تعذر فتح نافذة حفظ الملف: ${error.localizedMessage ?: "غير متاحة"}")
+        }
+    }
+
+    @Deprecated("Use the document creation activity result API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REPORT_EXPORT_REQUEST) return
+        val bytes = pendingExport
+        pendingExport = null
+        if (resultCode != RESULT_OK || bytes == null) return
+        val uri = data?.data
+        if (uri == null) {
+            showError("لم يتم اختيار مكان لحفظ الملف")
+            return
+        }
+        try {
+            val output = contentResolver.openOutputStream(uri)
+                ?: throw java.io.IOException("تعذر فتح الملف للكتابة")
+            output.use { it.write(bytes) }
+            android.widget.Toast.makeText(this, "تم حفظ التقرير بنجاح", android.widget.Toast.LENGTH_SHORT).show()
+        } catch (error: Exception) {
+            showError("تعذر حفظ التقرير: ${error.localizedMessage ?: "خطأ في الملف"}")
+        }
+    }
+
+    private companion object {
+        const val REPORT_EXPORT_REQUEST = 4202
     }
 
     private fun pathFor(section: Section): String = when (section) {
