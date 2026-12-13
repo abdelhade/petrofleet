@@ -106,6 +106,20 @@
     .app-item:nth-child(2) .app-label { animation-delay: 0.30s; }
     .app-item:nth-child(3) .app-label { animation-delay: 0.38s; }
 
+    .app-version {
+      color: #9ca3af;
+      font-size: 0.65rem;
+      font-weight: 600;
+      text-align: center;
+      letter-spacing: 0.03em;
+      opacity: 0;
+      animation: iconIn 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    .app-item:nth-child(1) .app-version { animation-delay: 0.28s; }
+    .app-item:nth-child(2) .app-version { animation-delay: 0.36s; }
+    .app-item:nth-child(3) .app-version { animation-delay: 0.44s; }
+
     .stage {
       flex: 1;
       width: 100%;
@@ -209,11 +223,13 @@
         height: 28px;
       }
       .app-label { font-size: 0.7rem; }
+      .app-version { font-size: 0.6rem; }
     }
 
     @media (prefers-reduced-motion: reduce) {
       .app-icon,
       .app-label,
+      .app-version,
       .brand-letter,
       .login-btn {
         animation: none;
@@ -238,6 +254,7 @@
         <i data-lucide="download"></i>
       </a>
       <span class="app-label">تطبيق المدير</span>
+      <span class="app-version">v1.2.0</span>
     </div>
     <div class="app-item">
       <a href="{{ route('download.worker-app') }}"
@@ -248,6 +265,7 @@
         <i data-lucide="download"></i>
       </a>
       <span class="app-label">تطبيق العامل</span>
+      <span class="app-version">v1.1.0</span>
     </div>
     <div class="app-item">
       <a href="{{ route('download.company-app') }}"
@@ -258,6 +276,7 @@
         <i data-lucide="download"></i>
       </a>
       <span class="app-label">تطبيق مدير الشركة</span>
+      <span class="app-version">v1.2.0</span>
     </div>
   </nav>
 
