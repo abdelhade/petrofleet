@@ -188,7 +188,7 @@ class ManagerActivity : AppCompatActivity() {
                 Section.REPORTS -> {
                     val data = result.body.optJSONObject("data") ?: JSONObject()
                     reportTable = createReportTable(data)
-                    updateExportActions()
+                    runOnUiThread { updateExportActions() }
                     renderReports(data)
                 }
             }
