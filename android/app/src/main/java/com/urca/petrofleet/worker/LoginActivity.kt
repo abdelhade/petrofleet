@@ -38,8 +38,11 @@ class LoginActivity : AppCompatActivity() {
 
         session = SessionStore(this)
         if (!session.token.isNullOrBlank()) {
-            openMain()
-            return
+            if (AppKind.allowed(session.userJson)) {
+                openMain()
+                return
+            }
+            session.clearAuth()
         }
 
         setContentView(R.layout.activity_login)
@@ -61,18 +64,66 @@ class LoginActivity : AppCompatActivity() {
         btnDriverMode = findViewById(R.id.btnLoginDriverMode)
 
         etServerUrl.setText(session.serverUrl)
+        etUsername.hint = getString(R.string.login_username_hint)
+        findViewById<TextView>(R.id.tvLoginAppLabel).text = getString(R.string.login_app_label)
+
+        configureRoleUi()
 
         btnLogin.setOnClickListener { submitLogin() }
         btnStaffMode.setOnClickListener { setLoginMode(driver = false) }
         btnDriverMode.setOnClickListener { setLoginMode(driver = true) }
-        findViewById<Button>(R.id.btnDemoFill).setOnClickListener {
-            etUsername.setText("worker")
-            etPassword.setText("worker123")
+        findViewById<Button>(R.id.btnDemoFill).setOnClickListener { fillPrimaryDemo() }
+        findViewById<Button>(R.id.btnDemoCompanyFill).setOnClickListener { fillSecondaryDemo() }
+    }
+
+    private fun configureRoleUi() {
+        val layoutModes = findViewById<LinearLayout>(R.id.layoutLoginModes)
+        val demoPrimary = findViewById<Button>(R.id.btnDemoFill)
+        val demoSecondary = findViewById<Button>(R.id.btnDemoCompanyFill)
+
+        if (AppKind.isWorker) {
+            demoPrimary.text = "تعبئة حساب العامل التجريبي (worker)"
+            demoSecondary.text = "تعبئة حساب عامل المحطة التجريبي"
+            return
         }
-        findViewById<Button>(R.id.btnDemoCompanyFill).setOnClickListener {
-            etUsername.setText("alnoor_admin")
-            etPassword.setText("password123")
+
+        layoutModes.visibility = View.GONE
+        layoutDriverCredentials.visibility = View.GONE
+        layoutStaffCredentials.visibility = View.VISIBLE
+        if (AppKind.isManager) {
+            demoPrimary.text = "تعبئة حساب مدير المحطة التجريبي"
+            demoSecondary.text = "تعبئة حساب مدير النظام التجريبي"
+        } else {
+            demoPrimary.text = "تعبئة حساب مدير الشركة التجريبي"
+            demoSecondary.visibility = View.GONE
         }
+    }
+
+    private fun fillPrimaryDemo() {
+        when {
+            AppKind.isManager -> {
+                etUsername.setText("station_admin")
+                etPassword.setText("station123")
+            }
+            AppKind.isCompany -> {
+                etUsername.setText("alnoor_admin")
+                etPassword.setText("password123")
+            }
+            else -> {
+                etUsername.setText("worker")
+                etPassword.setText("worker123")
+            }
+        }
+    }
+
+    private fun fillSecondaryDemo() {
+        if (AppKind.isManager) {
+            etUsername.setText("admin")
+            etPassword.setText("admin123")
+            return
+        }
+        etUsername.setText("attendant_tagamoa")
+        etPassword.setText("station123")
     }
 
     private fun submitLogin() {
@@ -138,6 +189,11 @@ class LoginActivity : AppCompatActivity() {
                 return@post
             }
 
+            if (!AppKind.allowed(user)) {
+                showAlert(AppKind.rejectionMessage())
+                return@post
+            }
+
             session.token = token
             session.userJson = user
             openMain()
@@ -145,6 +201,7 @@ class LoginActivity : AppCompatActivity() {
     }
 
     private fun setLoginMode(driver: Boolean) {
+        if (!AppKind.isWorker) return
         isDriverLogin = driver
         layoutStaffCredentials.visibility = if (driver) View.GONE else View.VISIBLE
         layoutDriverCredentials.visibility = if (driver) View.VISIBLE else View.GONE
@@ -163,12 +220,7 @@ class LoginActivity : AppCompatActivity() {
     }
 
     private fun openMain() {
-        val destination = if (session.userJson?.optString("role") == "driver") {
-            DriverActivity::class.java
-        } else {
-            MainActivity::class.java
-        }
-        startActivity(Intent(this, destination))
+        startActivity(Intent(this, AppKind.destination(session.userJson)))
         finish()
     }
 }

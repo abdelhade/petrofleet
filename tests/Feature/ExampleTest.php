@@ -14,6 +14,12 @@ class ExampleTest extends TestCase
     {
         $response = $this->get('/');
 
-        $response->assertStatus(200);
+        $response->assertStatus(200)
+            ->assertSee('تطبيق المدير')
+            ->assertSee('تطبيق العامل')
+            ->assertSee('تطبيق مدير الشركة')
+            ->assertSee('/downloads/petrofleet-manager.apk', false)
+            ->assertSee('/downloads/petrofleet-worker.apk', false)
+            ->assertSee('/downloads/petrofleet-company.apk', false);
     }
 }

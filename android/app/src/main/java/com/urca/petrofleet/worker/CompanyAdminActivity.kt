@@ -49,7 +49,8 @@ class CompanyAdminActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         session = SessionStore(this)
-        if (session.token.isNullOrBlank()) {
+        if (session.token.isNullOrBlank() || !AppKind.isCompany || !AppKind.allowed(session.userJson)) {
+            session.clearAuth()
             redirectToLogin()
             return
         }

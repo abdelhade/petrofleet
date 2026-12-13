@@ -19,10 +19,38 @@ android {
         applicationId = "com.urca.petrofleet.worker"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    flavorDimensions += "kind"
+    productFlavors {
+        create("worker") {
+            dimension = "kind"
+            applicationId = "com.urca.petrofleet.worker"
+            resValue("string", "app_name", "PETROFLEET عامل")
+            resValue("string", "login_app_label", "تطبيق العامل")
+            resValue("string", "login_username_hint", "worker أو attendant_tagamoa")
+            buildConfigField("String", "APP_KIND", "\"worker\"")
+        }
+        create("manager") {
+            dimension = "kind"
+            applicationId = "com.urca.petrofleet.manager"
+            resValue("string", "app_name", "PETROFLEET مدير")
+            resValue("string", "login_app_label", "تطبيق المدير")
+            resValue("string", "login_username_hint", "station_admin أو admin")
+            buildConfigField("String", "APP_KIND", "\"manager\"")
+        }
+        create("company") {
+            dimension = "kind"
+            applicationId = "com.urca.petrofleet.company"
+            resValue("string", "app_name", "PETROFLEET مدير الشركة")
+            resValue("string", "login_app_label", "تطبيق مدير الشركة")
+            resValue("string", "login_username_hint", "alnoor_admin")
+            buildConfigField("String", "APP_KIND", "\"company\"")
+        }
     }
 
     signingConfigs {

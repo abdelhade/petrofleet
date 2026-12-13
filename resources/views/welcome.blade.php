@@ -30,8 +30,23 @@
       overflow: hidden;
     }
 
-    .app-icon {
+    .app-row {
       margin-top: 2.4rem;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      gap: 1.15rem;
+    }
+
+    .app-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.55rem;
+      min-width: 86px;
+    }
+
+    .app-icon {
       width: 72px;
       height: 72px;
       border-radius: 20px;
@@ -44,9 +59,13 @@
       box-shadow: 0 16px 32px rgba(17, 24, 39, 0.16);
       opacity: 0;
       transform: translateY(-18px) scale(0.82);
-      animation: iconIn 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.1s forwards;
+      animation: iconIn 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
       transition: background 0.2s ease, transform 0.2s ease;
     }
+
+    .app-item:nth-child(1) .app-icon { animation-delay: 0.08s; }
+    .app-item:nth-child(2) .app-icon { animation-delay: 0.16s; }
+    .app-item:nth-child(3) .app-icon { animation-delay: 0.24s; }
 
     .app-icon.is-ready {
       animation: none;
@@ -72,6 +91,20 @@
       height: 32px;
       stroke-width: 2.1;
     }
+
+    .app-label {
+      color: #6b7280;
+      font-size: 0.78rem;
+      font-weight: 800;
+      text-align: center;
+      line-height: 1.35;
+      opacity: 0;
+      animation: iconIn 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    .app-item:nth-child(1) .app-label { animation-delay: 0.22s; }
+    .app-item:nth-child(2) .app-label { animation-delay: 0.30s; }
+    .app-item:nth-child(3) .app-label { animation-delay: 0.38s; }
 
     .stage {
       flex: 1;
@@ -163,8 +196,24 @@
       }
     }
 
+    @media (max-width: 420px) {
+      .app-row { gap: 0.7rem; }
+      .app-item { min-width: 0; }
+      .app-icon {
+        width: 64px;
+        height: 64px;
+        border-radius: 18px;
+      }
+      .app-icon svg {
+        width: 28px;
+        height: 28px;
+      }
+      .app-label { font-size: 0.7rem; }
+    }
+
     @media (prefers-reduced-motion: reduce) {
       .app-icon,
+      .app-label,
       .brand-letter,
       .login-btn {
         animation: none;
@@ -179,13 +228,38 @@
   </style>
 </head>
 <body>
-  <a href="{{ route('download.worker-app') }}"
-    class="app-icon"
-    download="petrofleet-worker.apk"
-    aria-label="تحميل التطبيق"
-    title="تحميل التطبيق">
-    <i data-lucide="download"></i>
-  </a>
+  <nav class="app-row" aria-label="تحميل تطبيقات أندرويد">
+    <div class="app-item">
+      <a href="{{ route('download.manager-app') }}"
+        class="app-icon"
+        download="petrofleet-manager.apk"
+        aria-label="تحميل تطبيق المدير"
+        title="تحميل تطبيق المدير">
+        <i data-lucide="download"></i>
+      </a>
+      <span class="app-label">تطبيق المدير</span>
+    </div>
+    <div class="app-item">
+      <a href="{{ route('download.worker-app') }}"
+        class="app-icon"
+        download="petrofleet-worker.apk"
+        aria-label="تحميل تطبيق العامل"
+        title="تحميل تطبيق العامل">
+        <i data-lucide="download"></i>
+      </a>
+      <span class="app-label">تطبيق العامل</span>
+    </div>
+    <div class="app-item">
+      <a href="{{ route('download.company-app') }}"
+        class="app-icon"
+        download="petrofleet-company.apk"
+        aria-label="تحميل تطبيق مدير الشركة"
+        title="تحميل تطبيق مدير الشركة">
+        <i data-lucide="download"></i>
+      </a>
+      <span class="app-label">تطبيق مدير الشركة</span>
+    </div>
+  </nav>
 
   <main class="stage">
     <h1 class="brand" aria-label="PETRO FLEET">
@@ -211,11 +285,11 @@
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (window.lucide) window.lucide.createIcons();
-      const icon = document.querySelector('.app-icon');
-      if (!icon) return;
-      icon.addEventListener('animationend', () => {
-        icon.classList.add('is-ready');
-      }, { once: true });
+      document.querySelectorAll('.app-icon').forEach((icon) => {
+        icon.addEventListener('animationend', () => {
+          icon.classList.add('is-ready');
+        }, { once: true });
+      });
     });
   </script>
 </body>

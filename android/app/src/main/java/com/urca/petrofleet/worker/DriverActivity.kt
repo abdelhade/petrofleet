@@ -43,8 +43,10 @@ class DriverActivity : AppCompatActivity() {
 
         session = SessionStore(this)
         if (session.token.isNullOrBlank() ||
-            session.userJson?.optString("role") != "driver"
+            !AppKind.isWorker ||
+            !(session.userJson?.optString("role") == "driver" || AppKind.hasAnyRole(session.userJson, "driver"))
         ) {
+            session.clearAuth()
             redirectToLogin()
             return
         }

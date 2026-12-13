@@ -11,17 +11,35 @@ Route::get('/login', function () {
     return view('login');
 })->name('login');
 
-Route::get('/downloads/petrofleet-worker.apk', function () {
+$downloadApk = function (string $fileName, string $downloadName) {
+    $path = base_path('releases/'.$fileName);
+    abort_unless(is_file($path), 404);
+
     return response()->download(
-        base_path('releases/petrofleet-worker-release.apk'),
-        'petrofleet-worker.apk',
+        $path,
+        $downloadName,
         [
             'Content-Type' => 'application/vnd.android.package-archive',
             'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'private, no-store, max-age=0',
         ]
     );
-})->name('download.worker-app');
+};
+
+Route::get('/downloads/petrofleet-worker.apk', fn () => $downloadApk(
+    'petrofleet-worker-release.apk',
+    'petrofleet-worker.apk'
+))->name('download.worker-app');
+
+Route::get('/downloads/petrofleet-manager.apk', fn () => $downloadApk(
+    'petrofleet-manager-release.apk',
+    'petrofleet-manager.apk'
+))->name('download.manager-app');
+
+Route::get('/downloads/petrofleet-company.apk', fn () => $downloadApk(
+    'petrofleet-company-release.apk',
+    'petrofleet-company.apk'
+))->name('download.company-app');
 
 Route::post('/login', [AuthController::class, 'webLogin'])->middleware('throttle:10,1');
 
