@@ -265,7 +265,7 @@
         <i data-lucide="download"></i>
       </a>
       <span class="app-label">تطبيق العامل</span>
-      <span class="app-version">v1.1.0</span>
+      <span class="app-version">v1.2.0</span>
     </div>
     <div class="app-item">
       <a href="{{ route('download.company-app') }}"
