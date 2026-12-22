@@ -473,22 +473,25 @@ class SuperAdminController extends Controller
 
     public function vehicles()
     {
-        $vehicles = Vehicle::with(['company', 'fuelType'])
+        $vehicles = Vehicle::with(['company', 'fuelType', 'nfcTag'])
             ->whereHas('company')
             ->orderByDesc('created_at')
             ->get()
             ->map(fn (Vehicle $vehicle): array => [
-                'id' => $vehicle->id,
-                'company_id' => $vehicle->company_id,
-                'company_name' => $vehicle->company?->name,
-                'plate_number' => $vehicle->plate_number,
-                'model' => $vehicle->model,
-                'fuel_type_id' => $vehicle->fuel_type_id,
-                'fuel_type_name' => $vehicle->fuelType?->name,
-                'max_liters_per_tx' => $vehicle->max_liters_per_tx,
-                'daily_limit_liters' => $vehicle->daily_limit_liters,
+                'id'                   => $vehicle->id,
+                'company_id'           => $vehicle->company_id,
+                'company_name'         => $vehicle->company?->name,
+                'plate_number'         => $vehicle->plate_number,
+                'model'                => $vehicle->model,
+                'fuel_type_id'         => $vehicle->fuel_type_id,
+                'fuel_type_name'       => $vehicle->fuelType?->name,
+                'max_liters_per_tx'    => $vehicle->max_liters_per_tx,
+                'daily_limit_liters'   => $vehicle->daily_limit_liters,
                 'monthly_limit_liters' => $vehicle->monthly_limit_liters,
-                'status' => $vehicle->status,
+                'status'               => $vehicle->status,
+                'tag_uid'              => $vehicle->nfcTag?->tag_uid,
+                'nfc_status'           => $vehicle->nfcTag?->status,
+                'qr_payload'           => $vehicle->qrPayload(),
             ]);
 
         return response()->json(['success' => true, 'data' => $vehicles]);

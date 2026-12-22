@@ -702,6 +702,75 @@ function viewRow(index){
   const c=config[RESOURCE];
   document.getElementById('record-view-title').textContent=
     `تفاصيل ${document.querySelector('main .top h1').textContent.trim()}`;
+
+  if(RESOURCE==='vehicles'){
+    const fields=[
+      ...(isSuperAdmin?[['الشركة',row.company_name]]:[]),
+      ['رقم اللوحة',row.plate_number],
+      ['الطراز',row.model],
+      ['نوع الوقود',row.fuel_type_name],
+      ['حد العملية (لتر)',row.max_liters_per_tx],
+      ['الحد اليومي (لتر)',row.daily_limit_liters],
+      ['الحد الشهري (لتر)',row.monthly_limit_liters],
+      ['الحالة',row.status],
+      ['كود NFC',row.tag_uid||'—'],
+      ['حالة NFC',row.nfc_status||'—'],
+    ];
+    document.getElementById('record-view-fields').innerHTML=
+      fields.map(([label,value])=>`
+        <div class="col-12 col-md-6">
+          <dt class="small fw-bold text-secondary">${escapeHtml(label)}</dt>
+          <dd class="mb-0 mt-1 text-break">${escapeHtml(String(value??'—'))}</dd>
+        </div>`).join('')
+      +(row.qr_payload?`
+        <div class="col-12 mt-2">
+          <dt class="small fw-bold text-secondary mb-2">رمز QR</dt>
+          <dd class="mb-0 d-flex flex-column align-items-start gap-2">
+            <canvas id="veh-qr-canvas" width="200" height="200"
+              style="border:1px solid #e5e7eb;border-radius:10px"
+              aria-label="رمز QR للمركبة ${escapeHtml(row.plate_number)}"></canvas>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <a id="veh-qr-dl" download="qr-${escapeHtml(row.plate_number)}.png"
+                style="display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:9px;background:#0047AB;color:#fff;font-weight:700;font-size:13px;text-decoration:none">
+                <i class="fa-solid fa-download" aria-hidden="true"></i> تحميل
+              </a>
+              <button id="veh-qr-print" type="button"
+                style="display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:9px;background:#111827;color:#fff;font-weight:700;font-size:13px;border:0;cursor:pointer">
+                <i class="fa-solid fa-print" aria-hidden="true"></i> طباعة
+              </button>
+            </div>
+          </dd>
+        </div>`:'');
+
+    window.PetroFleetAdminModal.getOrCreateInstance(document.getElementById('record-view-modal')).show();
+
+    if(row.qr_payload&&window.PetroFleetQRCode){
+      requestAnimationFrame(async()=>{
+        const canvas=document.getElementById('veh-qr-canvas');
+        if(!canvas)return;
+        try{
+          await window.PetroFleetQRCode.toCanvas(canvas,row.qr_payload,{width:200,margin:2});
+          const dataUrl=canvas.toDataURL('image/png');
+          document.getElementById('veh-qr-dl').href=dataUrl;
+          document.getElementById('veh-qr-print')?.addEventListener('click',()=>{
+            const w=window.open('','_blank','width=400,height=500');
+            w.document.write(`<!DOCTYPE html><html dir="rtl"><head><meta charset="UTF-8">
+              <title>QR — ${escapeHtml(row.plate_number)}</title>
+              <style>body{margin:0;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;font-family:Arial,sans-serif;gap:12px}
+              img{border:1px solid #e5e7eb;border-radius:10px} h2{margin:0;font-size:16px} p{margin:0;font-size:12px;color:#6b7280}</style></head>
+              <body onload="window.print();window.close()">
+                <img src="${dataUrl}" width="200" height="200">
+                <h2>${escapeHtml(row.plate_number)}</h2>
+                <p>${escapeHtml(row.model||'')}${row.company_name?' · '+escapeHtml(row.company_name):''}</p>
+              </body></html>`);
+            w.document.close();
+          });
+        }catch(err){console.error('QR error',err)}
+      });
+    }
+    return;
+  }
+
   document.getElementById('record-view-fields').innerHTML=c.columns.map(key=>`
     <div class="col-12 col-md-6">
       <dt class="small fw-bold text-secondary">${escapeHtml(arabicColumns[key]||key)}</dt>
