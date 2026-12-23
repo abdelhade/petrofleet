@@ -274,18 +274,27 @@
 
       <!-- STEP 2: FUELING AMOUNT & DRIVER PIN -->
       <div id="wa-step-fuel" class="bg-white border border-neutral-200 rounded-2xl p-4 space-y-3.5 hidden">
-        <div class="flex items-start justify-between gap-2 pb-3 border-b border-neutral-200">
-          <div>
-            <div class="flex items-center gap-2">
-              <span class="text-base font-black text-neutral-900" id="wa-res-plate">-</span>
-              <span id="wa-res-method-badge" class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-50 text-[#0047AB] border border-blue-200">NFC</span>
+
+        <!-- Vehicle Card -->
+        <div class="bg-[#0047AB] rounded-2xl p-4 text-white">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex-1 min-w-0">
+              <div class="text-[10px] font-bold text-blue-200 mb-1">السيارة المحددة</div>
+              <div class="text-2xl font-black tracking-wide" id="wa-res-plate">-</div>
+              <div class="text-sm font-bold text-blue-100 mt-0.5" id="wa-res-model">-</div>
+              <div class="mt-2 flex items-center gap-2">
+                <span class="text-[11px] font-bold text-blue-200">الشركة:</span>
+                <span class="text-[11px] font-black text-white truncate" id="wa-res-company">-</span>
+              </div>
             </div>
-            <div class="text-xs font-bold text-[#0047AB] mt-0.5" id="wa-res-company">-</div>
-            <div class="text-[11px] text-neutral-500" id="wa-res-model">-</div>
+            <div class="flex flex-col items-end gap-2 flex-shrink-0">
+              <span id="wa-res-method-badge" class="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-white/20 text-white border border-white/30">NFC</span>
+              <button type="button" onclick="resetWorkerIdentify()"
+                class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold transition border border-white/20">
+                تغيير
+              </button>
+            </div>
           </div>
-          <button type="button" onclick="resetWorkerIdentify()" class="px-3 py-1.5 rounded-xl bg-neutral-100 hover:bg-neutral-200 text-neutral-800 text-xs font-bold transition">
-            تغيير السيارة
-          </button>
         </div>
 
         <div class="grid grid-cols-2 gap-2.5 text-xs">
