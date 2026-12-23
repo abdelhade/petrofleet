@@ -225,6 +225,7 @@ class VehicleVerificationService
                     'id'                => $vehicle->id,
                     'plate_number'      => $vehicle->plate_number,
                     'model'             => $vehicle->model,
+                    'name'              => trim(($vehicle->model ?? '') . ' — ' . $vehicle->plate_number),
                     'max_liters_per_tx' => (float) $vehicle->max_liters_per_tx,
                     'daily_limit'       => (float) $vehicle->daily_limit_liters,
                     'remaining_daily'   => $remainingDaily,

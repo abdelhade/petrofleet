@@ -626,14 +626,16 @@ async function verifyVehicleRequest(payload) {
 }
 
 function renderFuelingStep(data) {
-  document.getElementById('wa-res-plate').textContent = data.vehicle.plate_number;
-  document.getElementById('wa-res-company').textContent = data.company.name;
-  document.getElementById('wa-res-model').textContent = data.vehicle.model || '';
+  const v = data.vehicle;
+
+  document.getElementById('wa-res-plate').textContent        = v.plate_number || '—';
+  document.getElementById('wa-res-model').textContent        = v.model || 'سيارة أسطول';
+  document.getElementById('wa-res-company').textContent      = data.company.name || '—';
   document.getElementById('wa-res-method-badge').textContent = METHOD_LABELS[data.verification_method] || data.verification_method;
-  document.getElementById('wa-res-fuel-name').textContent = data.fuel_type.name;
-  document.getElementById('wa-res-fuel-price').textContent = Number(data.fuel_type.price_per_liter).toFixed(2);
-  document.getElementById('wa-res-max-liters').textContent = Number(data.max_allowed_liters).toFixed(1);
-  document.getElementById('wa-res-rem-daily').textContent = Number(data.vehicle.remaining_daily).toFixed(1);
+  document.getElementById('wa-res-fuel-name').textContent    = data.fuel_type.name;
+  document.getElementById('wa-res-fuel-price').textContent   = Number(data.fuel_type.price_per_liter).toFixed(2);
+  document.getElementById('wa-res-max-liters').textContent   = Number(data.max_allowed_liters).toFixed(1);
+  document.getElementById('wa-res-rem-daily').textContent    = Number(v.remaining_daily).toFixed(1);
 
   const driverSelect = document.getElementById('wa-select-driver');
   const drivers = data.eligible_drivers || [];
