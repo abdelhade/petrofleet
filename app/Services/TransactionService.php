@@ -7,6 +7,7 @@ use App\Models\FuelTransaction;
 use App\Models\LedgerEntry;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+// NotificationService مُستخدَم بشكل static داخل الـ closure
 
 class TransactionService
 {
@@ -44,17 +45,17 @@ class TransactionService
             $transaction->save();
 
             $ledger = LedgerEntry::create([
-                'company_id' => $company->id,
+                'company_id'      => $company->id,
                 'reference_tx_id' => $transaction->id,
                 'idempotency_key' => 'reversal-'.$transaction->id,
-                'entry_type' => 'credit',
-                'source' => 'reversal',
-                'amount' => $transaction->total_amount,
-                'currency' => 'EGP',
-                'balance_after' => $newBalance,
-                'description' => 'عكس معاملة تموين: '.$transaction->transaction_code.' - '.$reason,
-                'created_by' => $request->user()->id,
-                'created_at' => now(),
+                'entry_type'      => 'credit',
+                'source'          => 'reversal',
+                'amount'          => $transaction->total_amount,
+                'currency'        => 'EGP',
+                'balance_after'   => $newBalance,
+                'description'     => 'عكس معاملة تموين: '.$transaction->transaction_code.' - '.$reason,
+                'created_by'      => $request->user()->id,
+                'created_at'      => now(),
             ]);
 
             AuditService::record(
@@ -64,6 +65,10 @@ class TransactionService
                 $transaction->id,
                 ['reason' => $reason, 'amount' => (float) $transaction->total_amount]
             );
+
+            // ---- إشعارات ----
+            $reversedByName = $request->user()->full_name ?? $request->user()->username ?? 'مدير النظام';
+            NotificationService::notifyTransactionReversed($transaction, $reason, $reversedByName);
 
             return [
                 'success' => true,
@@ -88,10 +93,10 @@ class TransactionService
             ->sum('total_amount');
 
         return [
-            'company_id' => $companyId,
-            'cached_balance' => (float) $company->balance,
-            'ledger_net_amount' => $ledgerBalance,
-            'completed_transaction_debits' => $transactionDebits,
+            'company_id'                  => $companyId,
+            'cached_balance'              => (float) $company->balance,
+            'ledger_net_amount'           => $ledgerBalance,
+            'completed_transaction_debits'=> $transactionDebits,
         ];
     }
 }

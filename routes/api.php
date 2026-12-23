@@ -45,6 +45,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/notifications', [NotificationController::class, 'index']);
         Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead']);
         Route::patch('/notifications/{id}/read', [NotificationController::class, 'markRead']);
+        Route::delete('/notifications/{id}', [NotificationController::class, 'destroy']);
+        Route::delete('/notifications', [NotificationController::class, 'destroyRead']);
 
         Route::middleware('driver.auth')->prefix('driver')->group(function () {
             Route::post('/logout', [DriverController::class, 'logout']);
@@ -66,6 +68,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/companies/{id}/restore', [SuperAdminController::class, 'restoreCompany']);
             Route::delete('/companies/{id}/force', [SuperAdminController::class, 'forceDeleteCompany']);
             Route::post('/companies/{id}/deposit', [SuperAdminController::class, 'deposit']);
+            Route::put('/companies/{id}/fuel-prices', [SuperAdminController::class, 'updateFuelPrices']);
 
             Route::get('/stations', [SuperAdminController::class, 'stations']);
             Route::post('/stations', [SuperAdminController::class, 'storeStation']);
@@ -102,6 +105,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/transactions', [SuperAdminController::class, 'transactions']);
             Route::post('/transactions/{id}/reverse', [SuperAdminController::class, 'reverseTransaction']);
             Route::get('/reconciliation', [SuperAdminController::class, 'reconciliation']);
+            Route::get('/companies/{id}/statement', [SuperAdminController::class, 'companyStatement']);
             Route::get('/reports', [ReportController::class, 'superAdmin']);
         });
 
@@ -130,6 +134,7 @@ Route::prefix('v1')->group(function () {
 
             Route::get('/transactions', [CompanyController::class, 'transactions'])->middleware('permission:transaction.view');
             Route::get('/ledger', [CompanyController::class, 'ledger'])->middleware('permission:ledger.view');
+            Route::get('/statement', [CompanyController::class, 'statement'])->middleware('permission:ledger.view');
             Route::get('/wallet', [CompanyController::class, 'wallet'])->middleware('permission:ledger.view');
             Route::get('/reports', [ReportController::class, 'company'])->middleware('permission:report.view');
             Route::post('/bulk-import', [CompanyController::class, 'bulkImport'])->middleware('permission:company.manage');

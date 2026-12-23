@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Driver;
+use App\Models\CompanyFuelPrice;
 use App\Models\FuelTransaction;
 use App\Models\NfcTag;
 use App\Models\PosRejection;
@@ -157,7 +158,7 @@ class VehicleVerificationService
         if (($err = FuelingGuardService::checkVehicle($request, $vehicle))         !== null)  return $err;
         if (($err = FuelingGuardService::checkCompany($request, $company))          !== null)  return $err;
 
-        // Balance preview
+        // Balance preview — رصيد واحد مع سعر الشركة الخاص
         $availableFunds = $company->billing_type === 'prepaid'
             ? (float) $company->balance
             : (float) $company->balance + (float) $company->credit_limit;
@@ -171,6 +172,14 @@ class VehicleVerificationService
                     : 'تجاوزت الشركة الحد الائتماني المسموح به',
             ], 403);
         }
+
+        // سعر اللتر: خاص بالشركة إن وُجد، وإلا السعر العالمي
+        $customPrice = CompanyFuelPrice::where('company_id', $company->id)
+            ->where('fuel_type_id', $fuelType->id)
+            ->value('price_per_liter');
+        $effectivePrice = $customPrice !== null
+            ? (float) $customPrice
+            : (float) $fuelType->price_per_liter;
 
         // Quota preview
         $dailyConsumed = FuelTransaction::where('vehicle_id', $vehicle->id)
@@ -197,8 +206,8 @@ class VehicleVerificationService
                 'message' => "استنفدت السيارة الحصة الشهرية بالكامل ({$vehicle->monthly_limit_liters} لتر)"], 403);
         }
 
-        $unitPrice          = (float) $fuelType->price_per_liter;
-        $maxAffordable      = floor(($availableFunds / $unitPrice) * 100) / 100;
+        $unitPrice          = $effectivePrice;
+        $maxAffordable      = $effectivePrice > 0 ? floor(($availableFunds / $effectivePrice) * 100) / 100 : 0;
         $maxAllowed         = min((float) $vehicle->max_liters_per_tx, $remainingDaily, $remainingMonthly, $maxAffordable);
 
         $drivers = Driver::where('company_id', $company->id)
@@ -230,7 +239,7 @@ class VehicleVerificationService
                     'id'              => $fuelType->id,
                     'code'            => $fuelType->code,
                     'name'            => $fuelType->name,
-                    'price_per_liter' => (float) $fuelType->price_per_liter,
+                    'price_per_liter' => $effectivePrice,  // سعر الشركة الخاص (أو العالمي إن لم يُضبط)
                     'is_locked'       => true,
                 ],
                 'max_allowed_liters' => max(0, $maxAllowed),

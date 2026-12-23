@@ -38,6 +38,16 @@
     .action-icon-button--toggle:hover{background:#d97706;color:#fff}
     .action-icon-button--restore{background:#ecfdf5;border-color:#a7f3d0;color:#047857}
     .action-icon-button--restore:hover{background:#047857;color:#fff}
+    /* ===== Filter Bar ===== */
+    .filter-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 14px;background:#fff;border:1px solid #e5e7eb;border-radius:12px;margin-bottom:14px}
+    .filter-bar label{font-size:11px;font-weight:700;color:#6b7280;white-space:nowrap}
+    .filter-search{flex:1 1 180px;min-width:140px;padding:7px 10px;border:1px solid #e5e7eb;border-radius:8px;font-size:12px;outline:none;transition:border-color .15s}
+    .filter-search:focus{border-color:#0047AB}
+    .filter-select{padding:7px 10px;border:1px solid #e5e7eb;border-radius:8px;font-size:12px;outline:none;cursor:pointer;background:#f9fafb;min-width:100px;transition:border-color .15s}
+    .filter-select:focus{border-color:#0047AB}
+    .filter-count{margin-right:auto;font-size:11px;font-weight:700;color:#6b7280;white-space:nowrap}
+    .filter-clear{padding:6px 10px;border:1px solid #e5e7eb;border-radius:8px;font-size:11px;font-weight:700;background:#f9fafb;color:#374151;cursor:pointer;white-space:nowrap;transition:background .15s}
+    .filter-clear:hover{background:#f3f4f6;border-color:#d1d5db}
     main{width:100%;max-width:1280px;margin:0 auto;padding:24px;min-width:0}
     .top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
     .card{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:16px}
@@ -80,6 +90,7 @@
         ['العمال', '/admin/workers', 'hard-hat'],
         ['المركبات', '/admin/vehicles', 'car-front'],
         ['السائقون', '/admin/drivers', 'id-card'],
+        ['سجل التفويلات', '/admin/transactions', 'receipt-text'],
         ['الوقود والأسعار', '/admin/fuel-types', 'droplet'],
         ['سجل التدقيق', '/admin/audit-logs', 'clipboard-list'],
       ];
@@ -91,6 +102,7 @@
         ['السائقون', '/company/drivers', 'users'],
         ['بطاقات NFC', '/company/cards', 'contactless'],
         ['المحفظة', '/company/wallet', 'wallet'],
+        ['كشف الحساب', '/company/statement', 'file-text'],
         ['المعاملات', '/company/transactions', 'receipt-text'],
       ];
     } else {
@@ -165,10 +177,47 @@
           </button>
         @endif
         <button class="muted" id="reload-btn" type="button">تحديث</button>
+        @include('partials.notifications-bell')
         <button class="primary" id="new-btn" type="button">إضافة جديد</button>
       </div>
     </div>
     <div id="message" class="card hidden"></div>
+
+    {{-- Filter Bar --}}
+    <div id="filter-bar" class="filter-bar" role="search" aria-label="فلاتر البحث">
+      <label for="filter-search" class="visually-hidden">بحث</label>
+      <input id="filter-search" class="filter-search" type="search" placeholder="بحث..." autocomplete="off" aria-label="بحث في النتائج">
+
+      <label for="filter-status" class="visually-hidden">الحالة</label>
+      <select id="filter-status" class="filter-select" aria-label="فلتر الحالة">
+        <option value="">كل الحالات</option>
+        <option value="active">نشط</option>
+        <option value="suspended">موقوف</option>
+        <option value="inactive">غير نشط</option>
+      </select>
+
+      <label for="filter-company" class="visually-hidden">الشركة</label>
+      <select id="filter-company" class="filter-select hidden" aria-label="فلتر الشركة"></select>
+
+      <label for="filter-station" class="visually-hidden">المحطة</label>
+      <select id="filter-station" class="filter-select hidden" aria-label="فلتر المحطة"></select>
+
+      <label for="filter-role" class="visually-hidden">الدور</label>
+      <select id="filter-role" class="filter-select hidden" aria-label="فلتر الدور">
+        <option value="">كل الأدوار</option>
+        <option value="company_admin">مدير شركة</option>
+        <option value="station_admin">مدير محطة</option>
+        <option value="super_admin">سوبر أدمن</option>
+        <option value="attendant">عامل محطة</option>
+        <option value="worker">عامل POS</option>
+      </select>
+
+      <label for="filter-fuel-type" class="visually-hidden">نوع الوقود</label>
+      <select id="filter-fuel-type" class="filter-select hidden" aria-label="فلتر نوع الوقود"></select>
+
+      <span id="filter-count" class="filter-count" aria-live="polite"></span>
+      <button id="filter-clear" class="filter-clear" type="button" title="مسح الفلاتر">مسح الفلاتر</button>
+    </div>
     <div class="modal fade crud-modal" id="crud-modal" tabindex="-1" aria-labelledby="crud-modal-title" aria-hidden="true">
       <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <form id="crud-form" class="modal-content">
@@ -471,9 +520,138 @@ async function load(){
     }
     const res=await api(endpoint);
     rows=RESOURCE==='wallet'?(res.data?.company?[res.data.company]:[]):flattenData(res);
-    renderTable(c,rows);
+    setupFilterDropdowns();
+    filterAndRender();
     if(RESOURCE==='cards')await loadQrCodes(selectedCompanyId);
   }catch(e){showMessage(e.message,false)}finally{document.getElementById('reload-btn').disabled=false}
+}
+
+// =========================================================================
+// Filter helpers
+// =========================================================================
+
+// الصفحات التي تظهر فيها فلاتر إضافية
+const FILTER_COMPANY_RESOURCES  = ['vehicles','drivers','users','workers','transactions'];
+const FILTER_STATION_RESOURCES  = ['workers','users'];
+const FILTER_ROLE_RESOURCES     = ['users'];
+const FILTER_FUELTYPE_RESOURCES = ['vehicles'];
+// الصفحات التي لا تحتاج فلتر حالة (بياناتها ليس بها حقل status منطقي)
+const NO_STATUS_RESOURCES = ['audit-logs','fuel-types','transactions','wallet','station-dashboard','worker-shift','worker-history'];
+
+function setupFilterDropdowns(){
+  // فلتر الشركة
+  const companyFilter = document.getElementById('filter-company');
+  if(isSuperAdmin && FILTER_COMPANY_RESOURCES.includes(RESOURCE)){
+    const companies=[...new Set(rows.map(r=>r.company_name).filter(Boolean))].sort();
+    if(companies.length>1){
+      companyFilter.innerHTML='<option value="">كل الشركات</option>'+
+        companies.map(n=>`<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+      companyFilter.classList.remove('hidden');
+    }else{
+      companyFilter.classList.add('hidden');
+    }
+  }else{
+    companyFilter.classList.add('hidden');
+  }
+
+  // فلتر المحطة
+  const stationFilter = document.getElementById('filter-station');
+  if(isSuperAdmin && FILTER_STATION_RESOURCES.includes(RESOURCE)){
+    const stations=[...new Set(rows.map(r=>r.station_name).filter(Boolean))].sort();
+    if(stations.length>1){
+      stationFilter.innerHTML='<option value="">كل المحطات</option>'+
+        stations.map(n=>`<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+      stationFilter.classList.remove('hidden');
+    }else{
+      stationFilter.classList.add('hidden');
+    }
+  }else{
+    stationFilter.classList.add('hidden');
+  }
+
+  // فلتر الدور
+  const roleFilter = document.getElementById('filter-role');
+  roleFilter.classList.toggle('hidden', !FILTER_ROLE_RESOURCES.includes(RESOURCE));
+
+  // فلتر نوع الوقود
+  const fuelFilter = document.getElementById('filter-fuel-type');
+  if(FILTER_FUELTYPE_RESOURCES.includes(RESOURCE)){
+    const fuels=[...new Set(rows.map(r=>r.fuel_type_name).filter(Boolean))].sort();
+    if(fuels.length>1){
+      fuelFilter.innerHTML='<option value="">كل أنواع الوقود</option>'+
+        fuels.map(n=>`<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+      fuelFilter.classList.remove('hidden');
+    }else{
+      fuelFilter.classList.add('hidden');
+    }
+  }else{
+    fuelFilter.classList.add('hidden');
+  }
+
+  // فلتر الحالة
+  const statusFilter = document.getElementById('filter-status');
+  statusFilter.classList.toggle('hidden', NO_STATUS_RESOURCES.includes(RESOURCE));
+
+  // إخفاء filter-bar كلها لو لا توجد بيانات ومحتاج تُخفى
+  document.getElementById('filter-bar').classList.toggle(
+    'hidden',
+    ['station-dashboard','station-workers','station-devices','worker-shift','worker-history','wallet','transactions'].includes(RESOURCE) && !isSuperAdmin
+  );
+}
+
+function getActiveFilters(){
+  return {
+    search:   (document.getElementById('filter-search').value||'').trim().toLowerCase(),
+    status:   document.getElementById('filter-status').value,
+    company:  document.getElementById('filter-company').value,
+    station:  document.getElementById('filter-station').value,
+    role:     document.getElementById('filter-role').value,
+    fuelType: document.getElementById('filter-fuel-type').value,
+  };
+}
+
+function rowMatchesFilters(row, filters){
+  const c = config[RESOURCE];
+
+  // بحث نصي: نبحث في كل قيم الصف المعروضة
+  if(filters.search){
+    const haystack = c.columns.map(k=>String(displayValue(row,k)||'')).join(' ').toLowerCase();
+    // أضيف أيضاً حقول مهمة غير معروضة كـ username, full_name, name
+    const extra = [row.username,row.full_name,row.name,row.phone,row.national_id,row.tag_uid,row.transaction_code]
+      .filter(Boolean).join(' ').toLowerCase();
+    if(!haystack.includes(filters.search) && !extra.includes(filters.search)) return false;
+  }
+
+  // حالة
+  if(filters.status && row.status !== filters.status) return false;
+
+  // شركة
+  if(filters.company && row.company_name !== filters.company) return false;
+
+  // محطة
+  if(filters.station && row.station_name !== filters.station) return false;
+
+  // دور
+  if(filters.role && row.role !== filters.role) return false;
+
+  // نوع وقود
+  if(filters.fuelType && row.fuel_type_name !== filters.fuelType) return false;
+
+  return true;
+}
+
+function filterAndRender(){
+  const c=config[RESOURCE];
+  if(!c) return;
+  const filters = getActiveFilters();
+  const filtered = rows.filter(r=>rowMatchesFilters(r,filters));
+  const countEl = document.getElementById('filter-count');
+  if(rows.length !== filtered.length){
+    countEl.textContent = `${filtered.length} من ${rows.length}`;
+  }else{
+    countEl.textContent = `${rows.length} سجل`;
+  }
+  renderTable(c,filtered);
 }
 
 function renderTable(c,data){
@@ -493,7 +671,7 @@ function renderTable(c,data){
     ${canArchiveCompany?`<button class="action-icon-button action-icon-button--delete" type="button" onclick="archiveCompany(${i})" title="حذف الشركة إلى الأرشيف" aria-label="حذف الشركة إلى الأرشيف"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>`:''}
     ${canArchiveUser?`<button class="action-icon-button action-icon-button--delete" type="button" onclick="archiveUser(${i})" title="حذف المستخدم إلى الأرشيف" aria-label="حذف المستخدم إلى الأرشيف"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>`:''}
     ${canToggleCompanyStatus?`<button class="action-icon-button action-icon-button--toggle" type="button" onclick="toggleCompanyStatus(${i})" title="${r.status==='active'?'تعطيل الشركة':'تفعيل الشركة'}" aria-label="${r.status==='active'?'تعطيل الشركة':'تفعيل الشركة'}"><i class="fa-solid ${r.status==='active'?'fa-ban':'fa-circle-check'}" aria-hidden="true"></i></button>`:''}
-    ${canRestoreCompany?`<button class="action-icon-button action-icon-button--restore" type="button" onclick="restoreCompany(${i})" title="استعادة الشركة" aria-label="استعادة الشركة"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i></button>`:''}
+    ${canArchiveCompany?`<a class="action-icon-button action-icon-button--view" href="/admin/companies/${r.id}/statement" title="كشف الحساب" aria-label="كشف الحساب" style="text-decoration:none"><i class="fa-solid fa-file-invoice-dollar" aria-hidden="true"></i></a>`:''}    ${canRestoreCompany?`<button class="action-icon-button action-icon-button--restore" type="button" onclick="restoreCompany(${i})" title="استعادة الشركة" aria-label="استعادة الشركة"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i></button>`:''}
     ${canRestoreUser?`<button class="action-icon-button action-icon-button--restore" type="button" onclick="restoreUser(${i})" title="استعادة المستخدم" aria-label="استعادة المستخدم"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i></button>`:''}
     ${canRestoreCompany&&r.can_force_delete?`<button class="action-icon-button action-icon-button--delete" type="button" onclick="forceDeleteCompany(${i})" title="مسح نهائي" aria-label="مسح نهائي"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>`:''}</div></td>
     </tr>`).join(''):`<tr><td colspan="${c.columns.length+1}">لا توجد بيانات</td></tr>`;
@@ -589,8 +767,56 @@ async function openForm(row=null){
       :(c.requiredFields||[]).includes(key);
     return `<div class="${fieldColumn}"><label class="form-label" for="field-${key}">${label}</label><input class="form-control" id="field-${key}" name="${key}" type="${type==='number'?'number':type==='password'?'password':'text'}" value="${row?.[key]??''}" ${required?'required':''}></div>`;
   }).join('');
+
+  // ---- أسعار الوقود الخاصة بالشركة (إنشاء + تعديل) ----
+  if(RESOURCE==='companies'){
+    let fuelTypesList=[];
+    try{
+      const ftRes=await api('/super-admin/fuel-types');
+      fuelTypesList=flattenData(ftRes);
+    }catch(_){}
+
+    // الأسعار الحالية (عند التعديل)
+    const existingPrices={};
+    if(row&&row.fuel_prices){
+      row.fuel_prices.forEach(function(fp){ existingPrices[fp.fuel_type_id]=fp.price_per_liter; });
+    }
+
+    if(fuelTypesList.length>0){
+      const section=document.createElement('div');
+      section.className='col-12';
+      section.id='fuel-prices-section';
+      section.innerHTML=
+        '<hr class="my-2">'+
+        '<div class="fw-bold mb-2" style="font-size:13px;color:#374151">'+
+          '<i class="fa-solid fa-tag" style="color:#0047AB;margin-left:6px"></i>'+
+          ' أسعار الوقود الخاصة بالشركة '+
+          '<span style="font-size:11px;font-weight:400;color:#6b7280;margin-right:6px">(اختياري — إذا تُرك فارغاً يُستخدم السعر العالمي)</span>'+
+        '</div>'+
+        '<div class="row g-2">'+
+          fuelTypesList.map(function(ft){
+            return '<div class="col-12 col-md-4">'+
+              '<label class="form-label" style="font-size:12px" for="fp-'+ft.id+'">'+
+                escapeHtml(ft.name)+
+                ' <span style="color:#6b7280;font-weight:400">(عالمي: '+parseFloat(ft.price_per_liter).toFixed(2)+' ج.م)</span>'+
+              '</label>'+
+              '<input class="form-control form-control-sm"'+
+                ' id="fp-'+ft.id+'"'+
+                ' data-fuel-type-id="'+ft.id+'"'+
+                ' name="fuel_price_'+ft.id+'"'+
+                ' type="number"'+
+                ' step="0.01" min="0.01"'+
+                ' placeholder="'+parseFloat(ft.price_per_liter).toFixed(2)+'"'+
+                ' value="'+(existingPrices[ft.id]??'')+'">'+
+            '</div>';
+          }).join('')+
+        '</div>';
+      formFields.appendChild(section);
+    }
+  }
+  // ---- نهاية أسعار الوقود ----
+
   if(RESOURCE==='users'){
-    const roleSelect=document.querySelector('#form-fields select[name="role"]');
     const updateScopeFields=()=>{
       const role=roleSelect.value;
       const companySelect=document.querySelector('#form-fields select[name="company_id"]');
@@ -775,7 +1001,27 @@ function viewRow(index){
     <div class="col-12 col-md-6">
       <dt class="small fw-bold text-secondary">${escapeHtml(arabicColumns[key]||key)}</dt>
       <dd class="mb-0 mt-1 text-break">${escapeHtml(displayValue(row,key))}</dd>
-    </div>`).join('');
+    </div>`).join('')
+  // أسعار الوقود الخاصة بالشركة في modal العرض
+  +(RESOURCE==='companies'&&Array.isArray(row.fuel_prices)&&row.fuel_prices.length>0
+    ? '<div class="col-12"><hr class="my-2">'+
+        '<dt class="small fw-bold text-secondary mb-2">'+
+          '<i class="fa-solid fa-tag" style="color:#0047AB;margin-left:5px"></i>'+
+          ' أسعار الوقود الخاصة'+
+        '</dt>'+
+        '<dd class="mb-0"><div class="d-flex flex-wrap gap-2">'+
+          row.fuel_prices.map(fp=>
+            '<span style="display:inline-flex;align-items:center;gap:5px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:5px 10px;font-size:12px">'+
+              '<strong>'+escapeHtml(fp.fuel_type_name||'')+'</strong>'+
+              '<span style="color:#0047AB;font-weight:700">'+parseFloat(fp.price_per_liter).toFixed(2)+' ج.م/لتر</span>'+
+            '</span>'
+          ).join('')+
+        '</div></dd>'+
+      '</div>'
+    : (RESOURCE==='companies'
+        ? '<div class="col-12"><hr class="my-2"><dt class="small fw-bold text-secondary">أسعار الوقود الخاصة</dt><dd class="mb-0 text-secondary" style="font-size:12px">لم تُضبط — يُستخدم السعر العالمي</dd></div>'
+        : '')
+  );
   window.PetroFleetAdminModal.getOrCreateInstance(document.getElementById('record-view-modal')).show();
 }
 
@@ -873,8 +1119,26 @@ document.getElementById('crud-form').addEventListener('submit',async e=>{
   const c=config[RESOURCE];const fd=new FormData(e.target);const body={};
   fd.forEach((value,key)=>{
     if(value==='')return;
+    // نتجاهل حقول fuel_price_* من الـ FormData — هنتعامل معها تحت
+    if(key.startsWith('fuel_price_'))return;
     body[key]=value;
   });
+
+  // تجميع أسعار الوقود الخاصة بالشركة
+  if(RESOURCE==='companies'){
+    const priceSections=document.querySelectorAll('#fuel-prices-section input[data-fuel-type-id]');
+    if(priceSections.length>0){
+      const fuelPrices=[];
+      priceSections.forEach(function(inp){
+        const v=inp.value.trim();
+        if(v!==''&&parseFloat(v)>0){
+          fuelPrices.push({fuel_type_id:parseInt(inp.dataset.fuelTypeId),price_per_liter:parseFloat(v)});
+        }
+      });
+      if(fuelPrices.length>0) body['fuel_prices']=fuelPrices;
+    }
+  }
+
   let path=currentEditId?c.update:c.create;
   let method=currentEditId?(c.updateMethod||'PATCH'):'POST';
   if(!path){showMessage('لا يوجد مسار حفظ لهذا النموذج',false);return}
@@ -882,6 +1146,18 @@ document.getElementById('crud-form').addEventListener('submit',async e=>{
   if(RESOURCE==='cards'&&isSuperAdmin){
     path+=`?company_id=${encodeURIComponent(selectedCompanyId)}`;
   }
+
+  // لو تعديل شركة وفيه أسعار وقود → أرسلهم على endpoint منفصل
+  if(RESOURCE==='companies'&&currentEditId&&body['fuel_prices']){
+    try{
+      await api(`/super-admin/companies/${currentEditId}/fuel-prices`,{
+        method:'PUT',
+        body:JSON.stringify({prices:body['fuel_prices']})
+      });
+    }catch(_){}
+    delete body['fuel_prices'];
+  }
+
   try{
     const res=await api(path,{method,body:JSON.stringify(body)});
     clearFormError();
@@ -896,6 +1172,25 @@ document.getElementById('crud-form').addEventListener('submit',async e=>{
   }
 });
 if(token)load();else window.location.replace('/login');
+
+// ربط أحداث الفلاتر
+['filter-search','filter-status','filter-company','filter-station','filter-role','filter-fuel-type']
+  .forEach(id=>{
+    const el=document.getElementById(id);
+    if(!el)return;
+    el.addEventListener('input',filterAndRender);
+    el.addEventListener('change',filterAndRender);
+  });
+
+document.getElementById('filter-clear').addEventListener('click',()=>{
+  document.getElementById('filter-search').value='';
+  document.getElementById('filter-status').value='';
+  document.getElementById('filter-company').value='';
+  document.getElementById('filter-station').value='';
+  document.getElementById('filter-role').value='';
+  document.getElementById('filter-fuel-type').value='';
+  filterAndRender();
+});
 
 async function handleLogout(event){
   event.preventDefault();

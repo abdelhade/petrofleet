@@ -69,6 +69,10 @@ class MainActivity : AppCompatActivity() {
     private val searchHandler   = Handler(Looper.getMainLooper())
     private var searchRunnable: Runnable? = null
 
+    // حالة تصوير العداد: الملف المؤقت + الـ callback ينتظر النتيجة
+    private var pendingMeterPhotoFile: java.io.File? = null
+    private var pendingMeterPhotoCallback: ((java.io.File?) -> Unit)? = null
+
     // -------------------------------------------------------------------------
     // Views
     // -------------------------------------------------------------------------
@@ -135,6 +139,33 @@ class MainActivity : AppCompatActivity() {
     ) { granted ->
         if (granted) launchQrScanner()
         else showAlert("يلزم منح صلاحية الكاميرا لمسح رمز QR")
+    }
+
+    // Launcher لالتقاط صورة العداد بعد نجاح التموين
+    private val meterPhotoLauncher = registerForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { saved ->
+        val cb   = pendingMeterPhotoCallback
+        val file = pendingMeterPhotoFile
+        pendingMeterPhotoCallback = null
+        pendingMeterPhotoFile     = null
+        // saved=true: الصورة مُلتقطة وحُفظت في الملف المؤقت
+        cb?.invoke(if (saved && file != null && file.exists()) file else null)
+    }
+
+    // Launcher لطلب إذن الكاميرا قبل التصوير
+    private val meterPhotoPermLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            // أعد المحاولة بعد منح الإذن
+            launchMeterCamera()
+        } else {
+            val cb = pendingMeterPhotoCallback
+            pendingMeterPhotoCallback = null
+            pendingMeterPhotoFile     = null
+            cb?.invoke(null) // تابع بدون صورة
+        }
     }
 
     private val locationPermLauncher = registerForActivityResult(
@@ -232,7 +263,8 @@ class MainActivity : AppCompatActivity() {
                 btnConfirmFueling= btnConfirmFueling,
                 tvGeoBadge       = tvGeoBadge,
                 showAlert        = ::showAlert,
-                hideAlert        = ::hideAlert
+                hideAlert        = ::hideAlert,
+                requestMeterPhoto= ::requestMeterPhoto
             ),
             getCurrentUser     = { currentUser },
             getActiveDeviceCode= { shift.activeDeviceCode },
@@ -458,6 +490,53 @@ class MainActivity : AppCompatActivity() {
         setPrompt("وجّه الكاميرا نحو رمز QR الخاص بالسيارة")
         setBeepEnabled(true); setOrientationLocked(false)
     })
+
+    // -------------------------------------------------------------------------
+    // Meter photo capture
+    // -------------------------------------------------------------------------
+
+    /**
+     * يُظهر dialog تعليمات ثم يفتح الكاميرا لالتقاط صورة شاشة العداد.
+     * يستدعي [callback] بملف الصورة (أو null لو أُلغي/رُفض).
+     */
+    private fun requestMeterPhoto(callback: (java.io.File?) -> Unit) {
+        AlertDialog.Builder(this)
+            .setTitle("📷 صوّر شاشة العداد")
+            .setMessage("التقط صورة واضحة لشاشة عداد الوقود (البنزينة) بعد انتهاء التموين.\n\nتأكد من ظهور القراءة كاملةً في الصورة.")
+            .setPositiveButton("فتح الكاميرا") { _, _ ->
+                pendingMeterPhotoCallback = callback
+                if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+                    == PackageManager.PERMISSION_GRANTED
+                ) {
+                    launchMeterCamera()
+                } else {
+                    meterPhotoPermLauncher.launch(Manifest.permission.CAMERA)
+                }
+            }
+            .setNegativeButton("تخطي") { _, _ ->
+                callback(null)
+            }
+            .setCancelable(false)
+            .show()
+    }
+
+    private fun launchMeterCamera() {
+        try {
+            val dir = java.io.File(cacheDir, "meter_photos")
+            if (!dir.isDirectory) dir.mkdirs()
+            val photo = java.io.File(dir, "meter_${System.currentTimeMillis()}.jpg")
+            pendingMeterPhotoFile = photo
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                this, "${packageName}.fileprovider", photo
+            )
+            meterPhotoLauncher.launch(uri)
+        } catch (e: Exception) {
+            val cb = pendingMeterPhotoCallback
+            pendingMeterPhotoCallback = null
+            pendingMeterPhotoFile     = null
+            cb?.invoke(null)
+        }
+    }
 
     // -------------------------------------------------------------------------
     // Listeners

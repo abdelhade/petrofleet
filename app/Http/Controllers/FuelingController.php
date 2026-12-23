@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Company;
+use App\Models\CompanyFuelPrice;
 use App\Models\Driver;
 use App\Models\FuelTransaction;
 use App\Models\LedgerEntry;
@@ -15,6 +16,7 @@ use App\Models\Vehicle;
 use App\Models\WorkerShift;
 use App\Services\AuditService;
 use App\Services\FuelingGuardService;
+use App\Services\NotificationService;
 use App\Services\VehicleVerificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -247,8 +249,17 @@ class FuelingController extends Controller
                 return $pinErr;
             }
 
-            // Balance check
-            $unitPrice   = (float) $vehicle->fuelType->price_per_liter;
+            // Balance check — السعر الخاص بالشركة، الرصيد واحد
+            $fuelTypeId  = (int) $vehicle->fuel_type_id;
+
+            // استخدام سعر الشركة الخاص إن وُجد، وإلا السعر العالمي
+            $customPrice = CompanyFuelPrice::where('company_id', $company->id)
+                ->where('fuel_type_id', $fuelTypeId)
+                ->value('price_per_liter');
+            $unitPrice   = $customPrice !== null
+                ? (float) $customPrice
+                : (float) $vehicle->fuelType->price_per_liter;
+
             $totalAmount = round($liters * $unitPrice, 2);
 
             $balanceResult = FuelingGuardService::checkBalance($company, $totalAmount);
@@ -256,7 +267,7 @@ class FuelingController extends Controller
                 return $balanceResult;
             }
 
-            // --- Deduct & persist ---
+            // --- Deduct from company balance ---
             $company->balance = $balanceResult['new_balance'];
             $company->save();
 
@@ -310,6 +321,11 @@ class FuelingController extends Controller
                 'vehicle_id'  => $vehicle->id,
                 'driver_id'   => $driver->id,
             ]);
+
+            // ---- إشعارات ----
+            // تحديث balance في الكائن المُحمَّل لأن save() لا يُحدّث العلاقة المؤقتة
+            $transaction->setRelation('company', $company);
+            NotificationService::notifyTransactionCompleted($transaction);
 
             return response()->json([
                 'success'     => true,

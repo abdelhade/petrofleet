@@ -169,7 +169,10 @@ class FuelingFlow(
                 setGeoBadge(pending = false, within = true)
                 val tx = res.body.optJSONObject("transaction") ?: JSONObject()
                 onSuccess()
-                showReceiptDialog(tx, resetAfter = true)
+                // اطلب تصوير شاشة العداد قبل إظهار الإيصال
+                ui.requestMeterPhoto { photoFile ->
+                    showReceiptDialog(tx, resetAfter = true, meterPhoto = photoFile)
+                }
             }
         }
     }
@@ -208,7 +211,7 @@ class FuelingFlow(
     // Receipt dialog
     // -------------------------------------------------------------------------
 
-    fun showReceiptDialog(tx: JSONObject, resetAfter: Boolean) {
+    fun showReceiptDialog(tx: JSONObject, resetAfter: Boolean, meterPhoto: java.io.File? = null) {
         val text = buildString {
             appendLine("PETROFLEET - إيصال تموين")
             appendLine("المحطة: ${tx.optString("station_name")}")
@@ -220,6 +223,7 @@ class FuelingFlow(
             appendLine("الوقود: ${tx.optString("fuel_name")}")
             appendLine(String.format(Locale.US, "الكمية: %.1f لتر",    tx.optDouble("liters", 0.0)))
             appendLine(String.format(Locale.US, "الإجمالي: %.2f ج.م",  tx.optDouble("total_amount", 0.0)))
+            if (meterPhoto != null) appendLine("📷 صورة العداد: مُلتقطة ✓")
         }
 
         AlertDialog.Builder(context)
@@ -231,8 +235,35 @@ class FuelingFlow(
                 val intent = invoice.shareIntent(tx) { err -> ui.showAlert(err) }
                 intent?.let { context.startActivity(android.content.Intent.createChooser(it, "مشاركة الفاتورة")) }
             }
+            .apply {
+                // زر مشاركة صورة العداد (يظهر فقط إذا كانت الصورة موجودة)
+                if (meterPhoto != null && meterPhoto.exists()) {
+                    setNegativeButton("مشاركة صورة العداد") { _, _ ->
+                        if (resetAfter) reset()
+                        shareMeterPhoto(meterPhoto, tx.optString("transaction_code"))
+                    }
+                }
+            }
             .setCancelable(false)
             .show()
+    }
+
+    private fun shareMeterPhoto(photo: java.io.File, txCode: String) {
+        try {
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                context, "${context.packageName}.fileprovider", photo
+            )
+            val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                type = "image/jpeg"
+                putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                putExtra(android.content.Intent.EXTRA_SUBJECT, "صورة عداد الوقود — $txCode")
+                android.content.ClipData.newUri(context.contentResolver, "صورة العداد", uri).also { clipData = it }
+                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(android.content.Intent.createChooser(intent, "مشاركة صورة العداد"))
+        } catch (e: Exception) {
+            ui.showAlert("تعذر مشاركة صورة العداد: ${e.localizedMessage ?: "خطأ"}")
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -326,5 +357,7 @@ data class FuelingUi(
     val btnConfirmFueling: Button,
     val tvGeoBadge: TextView,
     val showAlert: (String) -> Unit,
-    val hideAlert: () -> Unit
+    val hideAlert: () -> Unit,
+    // يُستدعى بعد نجاح التموين؛ يفتح الكاميرا للتصوير ثم يستدعي callback بملف الصورة (أو null لو رُفض)
+    val requestMeterPhoto: (callback: (java.io.File?) -> Unit) -> Unit
 )

@@ -19,6 +19,7 @@
         ['المركبات', '/admin/vehicles', 'fa-car'],
         ['السائقون', '/admin/drivers', 'fa-id-card'],
         ['الوقود والأسعار', '/admin/fuel-types', 'fa-droplet'],
+        ['سجل التفويلات', '/admin/transactions', 'fa-receipt'],
         ['سجل التدقيق', '/admin/audit-logs', 'fa-clipboard-list'],
       ];
     @endphp
@@ -60,6 +61,9 @@
               <i class="fa-solid fa-bars" aria-hidden="true"></i>
             </button>
             <h1>لوحة مؤشرات الإدارة</h1>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px">
+            @include('partials.notifications-bell')
           </div>
         </div>
       </header>
