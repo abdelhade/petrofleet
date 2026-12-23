@@ -7,12 +7,15 @@ use App\Models\Vehicle;
 use App\Models\NfcTag;
 use App\Models\Driver;
 use App\Models\FuelType;
+use App\Models\CompanyFuelPrice;
 use App\Models\FuelTransaction;
 use App\Models\LedgerEntry;
 use App\Models\VehiclePolicy;
 use App\Models\NfcTagHistory;
 use App\Services\AuditService;
+use App\Services\NotificationService;
 use App\Services\TransactionService;
+use App\Services\StatementService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -147,6 +150,13 @@ class CompanyController extends Controller
                     'tag_type' => 'NTAG424_DNA',
                     'status' => 'active',
                 ]);
+            }
+
+            // ---- إشعارات ----
+            $company = Company::find($companyId);
+            if ($company) {
+                $addedBy = $request->user()->full_name ?? $request->user()->username ?? 'مدير الشركة';
+                NotificationService::notifyNewVehicleAdded($vehicle, $company, $addedBy);
             }
 
             return response()->json(['success' => true, 'message' => 'تم إضافة السيارة بنجاح', 'vehicleId' => $vehicle->id]);
@@ -477,6 +487,13 @@ class CompanyController extends Controller
                 $driver->whitelistedVehicles()->sync($request->whitelisted_vehicle_ids);
             }
 
+            // ---- إشعارات ----
+            $company = Company::find($companyId);
+            if ($company) {
+                $addedBy = $request->user()->full_name ?? $request->user()->username ?? 'مدير الشركة';
+                NotificationService::notifyNewDriverAdded($driver, $company, $addedBy);
+            }
+
             return response()->json(['success' => true, 'message' => 'تم إضافة السائق وتشفير كود PIN بنجاح', 'driverId' => $driver->id]);
         });
     }
@@ -602,6 +619,40 @@ class CompanyController extends Controller
         return response()->json(['success' => true, 'data' => $ledger]);
     }
 
+    /**
+     * كشف حساب مفصّل بفلاتر للشركة (company_admin + super_admin)
+     * GET /company/statement?from=&to=&type=&fuel_type_id=&per_page=
+     */
+    public function statement(Request $request): \Illuminate\Http\JsonResponse
+    {
+        $companyId = $request->tenant_company_id;
+        if (! $companyId) {
+            return response()->json(['success' => false, 'message' => 'معرّف الشركة مطلوب'], 400);
+        }
+
+        $request->validate([
+            'from'         => 'nullable|date',
+            'to'           => 'nullable|date|after_or_equal:from',
+            'type'         => 'nullable|in:all,credit,debit',
+            'fuel_type_id' => 'nullable|integer|exists:fuel_types,id',
+            'per_page'     => 'nullable|integer|min:10|max:500',
+        ]);
+
+        $company = Company::findOrFail($companyId);
+
+        return response()->json([
+            'success' => true,
+            'data'    => StatementService::build(
+                $company,
+                $request->input('from'),
+                $request->input('to'),
+                $request->input('type', 'all'),
+                $request->input('fuel_type_id'),
+                (int) $request->input('per_page', 50)
+            ),
+        ]);
+    }
+
     public function wallet(Request $request)
     {
         $companyId = $request->tenant_company_id;
@@ -611,19 +662,29 @@ class CompanyController extends Controller
 
         $company = Company::findOrFail($companyId);
 
+        $fuelPrices = CompanyFuelPrice::with('fuelType')
+            ->where('company_id', $companyId)
+            ->get()
+            ->map(fn ($fp) => [
+                'fuel_type_id'   => $fp->fuel_type_id,
+                'fuel_type_name' => $fp->fuelType?->name,
+                'price_per_liter'=> (float) $fp->price_per_liter,
+            ]);
+
         return response()->json([
             'success' => true,
             'data' => [
                 'company' => [
-                    'id' => $company->id,
-                    'name' => $company->name,
+                    'id'           => $company->id,
+                    'name'         => $company->name,
                     'billing_type' => $company->billing_type,
-                    'balance' => (float) $company->balance,
+                    'balance'      => (float) $company->balance,
                     'credit_limit' => (float) $company->credit_limit,
-                    'available' => $company->billing_type === 'prepaid'
+                    'available'    => $company->billing_type === 'prepaid'
                         ? (float) $company->balance
                         : (float) $company->balance + (float) $company->credit_limit,
                 ],
+                'fuel_prices'    => $fuelPrices,
                 'reconciliation' => TransactionService::reconciliation((int) $companyId),
             ],
         ]);

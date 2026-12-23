@@ -62,6 +62,8 @@ Route::middleware('auth')->group(function () {
         ]);
         Route::get('/companies/{companyId}', fn ($companyId) => view('dashboard', ['companyId' => $companyId]))
             ->middleware('permission:transaction.view');
+        Route::get('/companies/{companyId}/statement', fn ($companyId) => view('admin.company-statement', ['companyId' => $companyId]))
+            ->middleware('permission:ledger.view');
         Route::view('/workers', 'crud.resource', ['title' => 'إدارة العمال', 'resource' => 'workers']);
         Route::view('/stations', 'crud.resource', ['title' => 'إدارة المحطات', 'resource' => 'stations']);
         Route::view('/users', 'crud.resource', ['title' => 'إدارة المستخدمين', 'resource' => 'users']);
@@ -74,6 +76,7 @@ Route::middleware('auth')->group(function () {
         Route::view('/drivers', 'crud.resource', ['title' => 'إدارة السائقين', 'resource' => 'drivers']);
         Route::view('/fuel-types', 'crud.resource', ['title' => 'أنواع الوقود والأسعار', 'resource' => 'fuel-types']);
         Route::view('/audit-logs', 'crud.resource', ['title' => 'سجل التدقيق', 'resource' => 'audit-logs']);
+        Route::view('/transactions', 'admin.transactions', ['title' => 'سجل التفويلات']);
     });
 
     Route::middleware([
@@ -86,6 +89,7 @@ Route::middleware('auth')->group(function () {
         Route::view('/cards', 'crud.resource', ['title' => 'بطاقات NFC', 'resource' => 'cards']);
         Route::view('/wallet', 'crud.resource', ['title' => 'محفظة الشركة', 'resource' => 'wallet']);
         Route::view('/transactions', 'crud.resource', ['title' => 'معاملات الشركة', 'resource' => 'transactions']);
+        Route::view('/statement', 'admin.company-statement', ['title' => 'كشف الحساب']);
     });
 
     Route::middleware([

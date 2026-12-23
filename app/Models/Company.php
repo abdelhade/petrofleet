@@ -21,9 +21,13 @@ class Company extends Model
     ];
 
     protected $casts = [
-        'balance' => 'decimal:2',
+        'balance'      => 'decimal:2',
         'credit_limit' => 'decimal:2',
     ];
+
+    // -------------------------------------------------------------------------
+    // Relations
+    // -------------------------------------------------------------------------
 
     public function vehicles()
     {
@@ -48,5 +52,33 @@ class Company extends Model
     public function ledgerEntries()
     {
         return $this->hasMany(LedgerEntry::class, 'company_id');
+    }
+
+    /** أسعار الوقود الخاصة بالشركة */
+    public function fuelPrices()
+    {
+        return $this->hasMany(CompanyFuelPrice::class, 'company_id');
+    }
+
+    // -------------------------------------------------------------------------
+    // Per-fuel helpers
+    // -------------------------------------------------------------------------
+
+    /**
+     * يُرجع سعر اللتر الخاص بالشركة لنوع الوقود المحدد.
+     * إذا لم يوجد سعر خاص يُرجع السعر العالمي من FuelType.
+     */
+    public function priceForFuelType(int $fuelTypeId): float
+    {
+        $custom = $this->fuelPrices()
+            ->where('fuel_type_id', $fuelTypeId)
+            ->first();
+
+        if ($custom) {
+            return (float) $custom->price_per_liter;
+        }
+
+        $ft = \App\Models\FuelType::find($fuelTypeId);
+        return $ft ? (float) $ft->price_per_liter : 0.0;
     }
 }

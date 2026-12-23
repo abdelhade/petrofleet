@@ -12,10 +12,13 @@ use App\Models\FuelTransaction;
 use App\Models\LedgerEntry;
 use App\Models\Vehicle;
 use App\Models\AuditLog;
+use App\Models\CompanyFuelPrice;
 use App\Models\PosDevice;
 use App\Models\WorkerShift;
 use App\Services\TransactionService;
+use App\Services\StatementService;
 use App\Services\AuditService;
+use App\Services\NotificationService;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -64,23 +67,31 @@ class SuperAdminController extends Controller
     public function companies()
     {
         $companies = Company::withCount(['vehicles', 'drivers'])
-            ->with(['users' => function ($q) {
-                $q->where('role', 'company_admin');
-            }])
+            ->with([
+                'users' => function ($q) {
+                    $q->where('role', 'company_admin');
+                },
+                'fuelPrices.fuelType',
+            ])
             ->orderBy('created_at', 'desc')
             ->get()
             ->map(function ($c) {
                 return [
-                    'id' => $c->id,
-                    'name' => $c->name,
-                    'tax_number' => $c->tax_number,
-                    'billing_type' => $c->billing_type,
-                    'balance' => $c->balance,
-                    'credit_limit' => $c->credit_limit,
-                    'status' => $c->status,
-                    'vehicle_count' => $c->vehicles_count,
-                    'driver_count' => $c->drivers_count,
+                    'id'             => $c->id,
+                    'name'           => $c->name,
+                    'tax_number'     => $c->tax_number,
+                    'billing_type'   => $c->billing_type,
+                    'balance'        => $c->balance,
+                    'credit_limit'   => $c->credit_limit,
+                    'status'         => $c->status,
+                    'vehicle_count'  => $c->vehicles_count,
+                    'driver_count'   => $c->drivers_count,
                     'admin_username' => $c->users->first()?->username,
+                    'fuel_prices'    => $c->fuelPrices->map(fn ($fp) => [
+                        'fuel_type_id'   => $fp->fuel_type_id,
+                        'fuel_type_name' => $fp->fuelType?->name,
+                        'price_per_liter'=> (float) $fp->price_per_liter,
+                    ]),
                 ];
             });
 
@@ -309,18 +320,26 @@ class SuperAdminController extends Controller
             'success' => true,
             'data' => [
                 'company' => [
-                    'id' => $company->id,
-                    'name' => $company->name,
-                    'tax_number' => $company->tax_number,
+                    'id'           => $company->id,
+                    'name'         => $company->name,
+                    'tax_number'   => $company->tax_number,
                     'billing_type' => $company->billing_type,
-                    'balance' => $company->balance,
+                    'balance'      => $company->balance,
                     'credit_limit' => $company->credit_limit,
-                    'status' => $company->status,
-                    'is_archived' => $company->trashed(),
-                    'created_at' => $company->created_at,
+                    'status'       => $company->status,
+                    'is_archived'  => $company->trashed(),
+                    'created_at'   => $company->created_at,
                     'admin_username' => $adminUser?->username,
-                    'admin_name' => $adminUser?->full_name,
-                    'admin_phone' => $adminUser?->phone,
+                    'admin_name'     => $adminUser?->full_name,
+                    'admin_phone'    => $adminUser?->phone,
+                    'fuel_prices'    => CompanyFuelPrice::with('fuelType')
+                        ->where('company_id', $company->id)
+                        ->get()
+                        ->map(fn ($fp) => [
+                            'fuel_type_id'   => $fp->fuel_type_id,
+                            'fuel_type_name' => $fp->fuelType?->name,
+                            'price_per_liter'=> (float) $fp->price_per_liter,
+                        ]),
                 ],
                 'stats' => [
                     'vehicles_count' => $vehicles->count(),
@@ -349,18 +368,20 @@ class SuperAdminController extends Controller
         ]);
 
         $request->validate([
-            'name' => 'required|string|max:150',
-            'admin_username' => 'required|string',
-            'admin_password' => 'required|string|min:6',
-            'billing_type' => 'nullable|in:prepaid,postpaid',
+            'name'            => 'required|string|max:150',
+            'admin_username'  => 'required|string',
+            'admin_password'  => 'required|string|min:6',
+            'billing_type'    => 'nullable|in:prepaid,postpaid',
             'initial_balance' => 'nullable|numeric',
-            'credit_limit' => 'nullable|numeric',
+            'credit_limit'    => 'nullable|numeric',
+            'fuel_prices'     => 'nullable|array',
+            'fuel_prices.*.fuel_type_id'    => 'required_with:fuel_prices|integer|exists:fuel_types,id',
+            'fuel_prices.*.price_per_liter' => 'required_with:fuel_prices|numeric|min:0.01',
         ], [
-            'name.required' => 'اسم الشركة مطلوب',
+            'name.required'           => 'اسم الشركة مطلوب',
             'admin_username.required' => 'اسم مستخدم المدير مطلوب',
-            'admin_username.unique' => 'اسم مستخدم المدير مستخدم بالفعل',
             'admin_password.required' => 'كلمة مرور المدير مطلوبة',
-            'admin_password.min' => 'كلمة مرور المدير يجب ألا تقل عن 6 أحرف',
+            'admin_password.min'      => 'كلمة مرور المدير يجب ألا تقل عن 6 أحرف',
         ]);
 
         $existingCompany = Company::withTrashed()->where('name', $request->name)->first();
@@ -380,32 +401,45 @@ class SuperAdminController extends Controller
         try {
             return DB::transaction(function () use ($request) {
             $company = Company::create([
-                'name' => trim($request->name),
-                'tax_number' => $request->tax_number,
+                'name'         => trim($request->name),
+                'tax_number'   => $request->tax_number,
                 'billing_type' => $request->billing_type ?? 'prepaid',
-                'balance' => $request->initial_balance ?? 0.00,
+                'balance'      => $request->initial_balance ?? 0.00,
                 'credit_limit' => $request->credit_limit ?? 0.00,
-                'status' => 'active',
+                'status'       => 'active',
             ]);
 
             User::createWithCredentials([
-                'role' => 'company_admin',
-                'company_id' => $company->id,
-                'username' => trim($request->admin_username),
+                'role'          => 'company_admin',
+                'company_id'    => $company->id,
+                'username'      => trim($request->admin_username),
                 'password_hash' => Hash::make($request->admin_password),
-                'full_name' => $request->admin_name ?? "مسؤول {$company->name}",
-                'phone' => $request->admin_phone,
-                'status' => 'active',
+                'full_name'     => $request->admin_name ?? "مسؤول {$company->name}",
+                'phone'         => $request->admin_phone,
+                'status'        => 'active',
             ]);
 
-            if ((float) $request->initial_balance > 0) {
+            // أسعار الوقود الخاصة بالشركة
+            if ($request->filled('fuel_prices') && is_array($request->fuel_prices)) {
+                foreach ($request->fuel_prices as $fp) {
+                    if (empty($fp['fuel_type_id']) || empty($fp['price_per_liter'])) {
+                        continue;
+                    }
+                    CompanyFuelPrice::updateOrCreate(
+                        ['company_id' => $company->id, 'fuel_type_id' => (int) $fp['fuel_type_id']],
+                        ['price_per_liter' => (float) $fp['price_per_liter']]
+                    );
+                }
+            }
+
+            if ((float) ($request->initial_balance ?? 0) > 0) {
                 LedgerEntry::create([
-                    'company_id' => $company->id,
-                    'entry_type' => 'credit',
-                    'amount' => $request->initial_balance,
-                    'balance_after' => $request->initial_balance,
-                    'description' => 'رصيد افتتاحي عند تكويد الشركة',
-                    'created_by' => $request->user()->id,
+                    'company_id'   => $company->id,
+                    'entry_type'   => 'credit',
+                    'amount'       => $request->initial_balance,
+                    'balance_after'=> $request->initial_balance,
+                    'description'  => 'رصيد افتتاحي عند تكويد الشركة',
+                    'created_by'   => $request->user()->id,
                 ]);
             }
 
@@ -416,6 +450,10 @@ class SuperAdminController extends Controller
                 $company->id,
                 ['name' => $company->name, 'billing_type' => $company->billing_type]
             );
+
+            // ---- إشعارات ----
+            $creatorName = $request->user()->full_name ?? $request->user()->username ?? 'مدير النظام';
+            NotificationService::notifyNewCompanyRegistered($company, $creatorName);
 
             return response()->json([
                 'success' => true,
@@ -469,6 +507,64 @@ class SuperAdminController extends Controller
         );
 
         return response()->json(['success' => true, 'message' => 'تم تحديث بيانات الشركة بنجاح']);
+    }
+
+    /**
+     * تحديث أسعار الوقود الخاصة بالشركة.
+     *
+     * PUT /super-admin/companies/{id}/fuel-prices
+     * Body: { "prices": [ { "fuel_type_id": 1, "price_per_liter": 14.50 }, ... ] }
+     */
+    public function updateFuelPrices(Request $request, $id)
+    {
+        $request->validate([
+            'prices'                        => 'required|array|min:1',
+            'prices.*.fuel_type_id'         => 'required|integer|exists:fuel_types,id',
+            'prices.*.price_per_liter'      => 'required|numeric|min:0.01',
+        ]);
+
+        $company = Company::findOrFail($id);
+
+        foreach ($request->prices as $p) {
+            CompanyFuelPrice::updateOrCreate(
+                [
+                    'company_id'   => $company->id,
+                    'fuel_type_id' => (int) $p['fuel_type_id'],
+                ],
+                ['price_per_liter' => (float) $p['price_per_liter']]
+            );
+        }
+
+        AuditService::record(
+            $request,
+            'company.fuel_prices_updated',
+            'company',
+            $company->id,
+            ['prices' => $request->prices]
+        );
+
+        $updated = CompanyFuelPrice::with('fuelType')
+            ->where('company_id', $company->id)
+            ->get()
+            ->map(fn ($fp) => [
+                'fuel_type_id'   => $fp->fuel_type_id,
+                'fuel_type_name' => $fp->fuelType?->name,
+                'price_per_liter'=> (float) $fp->price_per_liter,
+            ]);
+
+        // ---- إشعارات ----
+        $updaterName = $request->user()->full_name ?? $request->user()->username ?? 'مدير النظام';
+        $pricesPayload = collect($updated)->map(fn ($p) => [
+            'fuel_name' => $p['fuel_type_name'],
+            'new_price'  => $p['price_per_liter'],
+        ])->all();
+        NotificationService::notifyFuelPriceUpdated($company, $pricesPayload, $updaterName);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'تم تحديث أسعار الوقود الخاصة بالشركة بنجاح',
+            'prices'  => $updated,
+        ]);
     }
 
     public function vehicles()
@@ -693,24 +789,24 @@ class SuperAdminController extends Controller
     public function deposit(Request $request, $id)
     {
         $request->validate([
-            'amount' => 'required|numeric|min:1',
+            'amount'      => 'required|numeric|min:1',
             'description' => 'nullable|string',
         ]);
 
         return DB::transaction(function () use ($request, $id) {
-            $company = Company::where('id', $id)->lockForUpdate()->firstOrFail();
+            $company    = Company::where('id', $id)->lockForUpdate()->firstOrFail();
             $newBalance = round($company->balance + $request->amount, 2);
 
             $company->balance = $newBalance;
             $company->save();
 
             LedgerEntry::create([
-                'company_id' => $company->id,
-                'entry_type' => 'credit',
-                'amount' => $request->amount,
-                'balance_after' => $newBalance,
-                'description' => $request->description ?? 'إيداع نقدي / تحويل بنكي لتغذية الرصيد',
-                'created_by' => $request->user()->id,
+                'company_id'   => $company->id,
+                'entry_type'   => 'credit',
+                'amount'       => $request->amount,
+                'balance_after'=> $newBalance,
+                'description'  => $request->description ?? 'إيداع نقدي / تحويل بنكي لتغذية الرصيد',
+                'created_by'   => $request->user()->id,
             ]);
 
             AuditService::record(
@@ -721,9 +817,13 @@ class SuperAdminController extends Controller
                 ['amount' => (float) $request->amount, 'balance_after' => $newBalance]
             );
 
+            // ---- إشعارات ----
+            $depositorName = $request->user()->full_name ?? $request->user()->username ?? 'مدير النظام';
+            NotificationService::notifyDepositReceived($company, (float) $request->amount, $newBalance, $depositorName);
+
             return response()->json([
-                'success' => true,
-                'message' => "تم إضافة مبلغ {$request->amount} ج.م للرصيد بنجاح",
+                'success'    => true,
+                'message'    => "تم إضافة مبلغ {$request->amount} ج.م للرصيد بنجاح",
                 'newBalance' => $newBalance,
             ]);
         });
@@ -1539,44 +1639,115 @@ class SuperAdminController extends Controller
 
     /**
      * List all Transactions across all Stations & Companies
+     * GET /super-admin/transactions
+     *
+     * Filters: company_id, station_id, attendant_id, fuel_type_id,
+     *          is_flagged, status, date_from, date_to, search, per_page
      */
     public function transactions(Request $request)
     {
+        $request->validate([
+            'company_id'   => 'nullable|integer',
+            'station_id'   => 'nullable|integer',
+            'attendant_id' => 'nullable|integer',
+            'fuel_type_id' => 'nullable|integer',
+            'is_flagged'   => 'nullable|boolean',
+            'status'       => 'nullable|in:completed,reversed,pending',
+            'date_from'    => 'nullable|date',
+            'date_to'      => 'nullable|date|after_or_equal:date_from',
+            'search'       => 'nullable|string|max:100',
+            'per_page'     => 'nullable|integer|min:10|max:200',
+        ]);
+
         $query = FuelTransaction::with(['company', 'station', 'attendant', 'vehicle', 'driver', 'fuelType'])
             ->orderBy('created_at', 'desc');
 
-        if ($request->has('is_flagged')) {
-            $query->where('is_flagged', filter_var($request->is_flagged, FILTER_VALIDATE_BOOLEAN));
+        if ($request->filled('company_id'))   $query->where('company_id',   $request->company_id);
+        if ($request->filled('station_id'))   $query->where('station_id',   $request->station_id);
+        if ($request->filled('attendant_id')) $query->where('attendant_id', $request->attendant_id);
+        if ($request->filled('fuel_type_id')) $query->where('fuel_type_id', $request->fuel_type_id);
+        if ($request->filled('status'))       $query->where('status',       $request->status);
+        if ($request->has('is_flagged'))      $query->where('is_flagged',   filter_var($request->is_flagged, FILTER_VALIDATE_BOOLEAN));
+
+        if ($request->filled('date_from')) {
+            $query->whereDate('created_at', '>=', $request->date_from);
         }
-        if ($request->filled('station_id')) {
-            $query->where('station_id', $request->station_id);
-        }
-        if ($request->filled('company_id')) {
-            $query->where('company_id', $request->company_id);
+        if ($request->filled('date_to')) {
+            $query->whereDate('created_at', '<=', $request->date_to);
         }
 
-        $transactions = $query->limit((int) ($request->limit ?? 50))->get()->map(function ($tx) {
+        if ($request->filled('search')) {
+            $s = trim((string) $request->search);
+            $query->where(function ($q) use ($s) {
+                $q->where('transaction_code', 'like', "%{$s}%")
+                  ->orWhereHas('vehicle',  fn ($v) => $v->where('plate_number', 'like', "%{$s}%"))
+                  ->orWhereHas('driver',   fn ($d) => $d->where('name',         'like', "%{$s}%"))
+                  ->orWhereHas('company',  fn ($c) => $c->where('name',         'like', "%{$s}%"))
+                  ->orWhereHas('station',  fn ($st) => $st->where('name',       'like', "%{$s}%"))
+                  ->orWhereHas('attendant',fn ($a) => $a->where('full_name',    'like', "%{$s}%"));
+            });
+        }
+
+        $perPage = (int) ($request->per_page ?? 50);
+        $paginated = $query->paginate($perPage);
+
+        // إحصائيات مجموعة على الفلاتر الحالية (بدون pagination)
+        $statsQuery = FuelTransaction::query();
+        if ($request->filled('company_id'))   $statsQuery->where('company_id',   $request->company_id);
+        if ($request->filled('station_id'))   $statsQuery->where('station_id',   $request->station_id);
+        if ($request->filled('date_from'))    $statsQuery->whereDate('created_at', '>=', $request->date_from);
+        if ($request->filled('date_to'))      $statsQuery->whereDate('created_at', '<=', $request->date_to);
+        if ($request->filled('status'))       $statsQuery->where('status', $request->status);
+        $stats = $statsQuery->where('status', 'completed')
+            ->selectRaw('COUNT(*) as total_count, COALESCE(SUM(liters),0) as total_liters, COALESCE(SUM(total_amount),0) as total_amount, SUM(CASE WHEN is_flagged=1 THEN 1 ELSE 0 END) as flagged_count')
+            ->first();
+
+        $data = $paginated->through(function ($tx) {
             return [
-                'id' => $tx->id,
-                'transaction_code' => $tx->transaction_code,
-                'created_at' => $tx->created_at,
-                'company_name' => $tx->company?->name,
-                'plate_number' => $tx->vehicle?->plate_number,
-                'vehicle_model' => $tx->vehicle?->model,
-                'station_name' => $tx->station?->name,
-                'attendant_name' => $tx->attendant?->full_name,
-                'driver_name' => $tx->driver?->name,
-                'fuel_type_name' => $tx->fuelType?->name,
-                'liters' => $tx->liters,
-                'unit_price' => $tx->unit_price,
-                'total_amount' => $tx->total_amount,
-                'distance_to_station_meters' => $tx->distance_to_station_meters,
-                'is_flagged' => $tx->is_flagged,
-                'flag_reason' => $tx->flag_reason,
+                'id'                         => $tx->id,
+                'transaction_code'           => $tx->transaction_code,
+                'status'                     => $tx->status,
+                'created_at'                 => $tx->created_at?->toIso8601String(),
+                'completed_at'               => $tx->completed_at,
+                'company_id'                 => $tx->company_id,
+                'company_name'               => $tx->company?->name,
+                'station_id'                 => $tx->station_id,
+                'station_name'               => $tx->station?->name,
+                'attendant_id'               => $tx->attendant_id,
+                'attendant_name'             => $tx->attendant?->full_name ?? $tx->attendant?->username,
+                'vehicle_id'                 => $tx->vehicle_id,
+                'plate_number'               => $tx->vehicle?->plate_number,
+                'vehicle_model'              => $tx->vehicle?->model,
+                'driver_id'                  => $tx->driver_id,
+                'driver_name'                => $tx->driver?->name,
+                'fuel_type_id'               => $tx->fuel_type_id,
+                'fuel_type_name'             => $tx->fuelType?->name,
+                'liters'                     => (float) $tx->liters,
+                'unit_price'                 => (float) $tx->unit_price,
+                'total_amount'               => (float) $tx->total_amount,
+                'currency'                   => $tx->currency,
+                'verification_method'        => $tx->verification_method,
+                'device_id'                  => $tx->device_id,
+                'gps_lat'                    => $tx->gps_lat,
+                'gps_lng'                    => $tx->gps_lng,
+                'distance_to_station_meters' => (float) $tx->distance_to_station_meters,
+                'is_flagged'                 => (bool) $tx->is_flagged,
+                'flag_reason'                => $tx->flag_reason,
+                'reversed_at'                => $tx->reversed_at,
+                'reversal_reason'            => $tx->reversal_reason,
             ];
         });
 
-        return response()->json(['success' => true, 'data' => $transactions]);
+        return response()->json([
+            'success' => true,
+            'stats'   => [
+                'total_count'   => (int)   ($stats->total_count   ?? 0),
+                'total_liters'  => (float) ($stats->total_liters  ?? 0),
+                'total_amount'  => (float) ($stats->total_amount  ?? 0),
+                'flagged_count' => (int)   ($stats->flagged_count ?? 0),
+            ],
+            'data'    => $data,
+        ]);
     }
 
     public function reverseTransaction(Request $request, $id)
@@ -1617,6 +1788,36 @@ class SuperAdminController extends Controller
         return response()->json([
             'success' => true,
             'data' => TransactionService::reconciliation((int) $request->company_id),
+        ]);
+    }
+
+    // =========================================================================
+    // Account Statement
+    // =========================================================================
+
+    /**
+     * كشف حساب مفصّل بفلاتر للمدير العام
+     * GET /super-admin/companies/{id}/statement?from=&to=&type=&fuel_type_id=&per_page=
+     */
+    public function companyStatement(Request $request, $id): \Illuminate\Http\JsonResponse
+    {
+        $request->validate([
+            'from'         => 'nullable|date',
+            'to'           => 'nullable|date|after_or_equal:from',
+            'type'         => 'nullable|in:all,credit,debit',
+            'fuel_type_id' => 'nullable|integer|exists:fuel_types,id',
+            'per_page'     => 'nullable|integer|min:10|max:500',
+        ]);
+
+        $company  = Company::findOrFail($id);
+        $from     = $request->filled('from') ? $request->input('from') : null;
+        $to       = $request->filled('to')   ? $request->input('to')   : null;
+        $type     = $request->input('type', 'all');
+        $perPage  = (int) ($request->input('per_page', 50));
+
+        return response()->json([
+            'success' => true,
+            'data'    => StatementService::build($company, $from, $to, $type, $request->input('fuel_type_id'), $perPage),
         ]);
     }
 }
