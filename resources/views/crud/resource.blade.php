@@ -10,22 +10,29 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   <style>
     body{margin:0;background:#f9fafb;font-family:Arial,"Segoe UI",Tahoma,sans-serif;color:#111827}
-    .shell{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:100vh}
-    .sidebar{--bs-offcanvas-width:min(280px,85vw);position:sticky;top:0;height:100vh;overflow-y:auto;display:flex;flex-direction:column;padding:18px 12px;background:#fff;border-left:1px solid #e5e7eb}
-    .sidebar.offcanvas-md .sidebar-header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 8px}
-    .sidebar-brand{display:flex;align-items:center;gap:10px;padding:4px 8px;color:#111827;text-decoration:none;font-size:14px;font-weight:900}
-    .sidebar-brand-mark{width:34px;height:34px;display:flex;align-items:center;justify-content:center;border-radius:10px;background:#111827;color:#fff}
-    .sidebar-caption{margin:22px 10px 8px;color:#6b7280;font-size:10px;font-weight:700}
+    .shell{display:grid;grid-template-columns:250px minmax(0,1fr);min-height:100vh}
+    .sidebar{--bs-offcanvas-width:min(280px,85vw);position:sticky;top:0;height:100vh;overflow-y:auto;display:flex;flex-direction:column;padding:18px 12px;background:#fff !important;border-left:1px solid #e5e7eb}
+    .sidebar.offcanvas-md .sidebar-header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 8px 16px;border-bottom:1px solid #f3f4f6}
+    .sidebar-brand{display:flex;align-items:center;gap:10px;color:#111827;text-decoration:none;font-size:14.4px;font-weight:900;letter-spacing:.03em}
+    .sidebar-brand-mark{width:36px;height:36px;flex:0 0 36px;display:flex;align-items:center;justify-content:center;border-radius:10px;background:#111827;color:#fff}
+    .sidebar-caption{margin:16px 10px 8px;color:#6b7280;font-size:11px;font-weight:700}
     .sidebar-nav{display:grid;gap:4px}
-    .sidebar-link{display:flex;align-items:center;gap:10px;padding:10px;border-radius:10px;color:#374151;text-decoration:none;font-size:12px;font-weight:700;white-space:nowrap;transition:background .15s,color .15s}
+    .sidebar-link{display:flex;min-height:42px;align-items:center;gap:10px;padding:9.5px 12px;border-radius:10px;color:#374151;text-decoration:none;font-size:13px;font-weight:700;white-space:nowrap;transition:background .15s,color .15s}
     .sidebar-link:hover{background:#f3f4f6;color:#111827}
-    .sidebar-link.is-active{background:#eff6ff;color:#0047AB}
-    .sidebar-link i{width:16px;height:16px;flex:0 0 16px}
+    .sidebar-link.is-active{background:#eff6ff;color:#0047AB;box-shadow:inset -3px 0 0 #0047AB}
+    .sidebar-link i,.sidebar-link svg{width:16px;height:16px;flex:0 0 16px}
     .sidebar-footer{margin-top:auto;padding-top:12px;border-top:1px solid #e5e7eb}
-    .sidebar-footer form{margin-top:6px}
-    .sidebar-logout{width:100%;text-align:right;background:#f3f4f6;color:#111827}
-    .top-heading{display:flex;align-items:center;gap:10px}
-    .sidebar-toggle{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+    .sidebar-footer form{margin:0}
+    .sidebar-logout{display:flex;width:100%;min-height:42px;align-items:center;gap:10px;padding:9.5px 12px;border:0;border-radius:10px;text-align:right;background:#f3f4f6;color:#111827;font-size:13px;font-weight:700;cursor:pointer;transition:background .15s,color .15s}
+    .sidebar-logout:hover{background:#e5e7eb;color:#111827}
+    .sidebar-logout i,.sidebar-logout svg{width:16px;height:16px;flex:0 0 16px}
+    .main-column{min-width:0;display:flex;flex-direction:column;min-height:100vh;background:#f9fafb}
+    .page-topbar{position:sticky;top:0;z-index:1020;border-bottom:1px solid #e5e7eb;background:#fff;box-shadow:0 1px 3px rgb(17 24 39 / 4%)}
+    .page-topbar-inner{display:flex;max-width:1280px;min-height:64px;margin:0 auto;align-items:center;justify-content:space-between;gap:16px;padding:0 24px}
+    .top-heading{display:flex;min-width:0;align-items:center;gap:12px}
+    .page-topbar-title{margin:0;color:#111827;font-size:16px;font-weight:900;white-space:nowrap}
+    .page-topbar-actions{display:flex;flex-shrink:0;align-items:center;gap:8px}
+    .sidebar-toggle{display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
     .action-icon-group{display:inline-flex;align-items:center;justify-content:center;gap:6px}
     .action-icon-button{width:34px;height:34px;padding:0;display:inline-flex;align-items:center;justify-content:center;border:1px solid;border-radius:9px;transition:background .15s,color .15s;cursor:pointer}
     .action-icon-button--view{background:#fff;border-color:#e5e7eb;color:#374151}
@@ -48,30 +55,50 @@
     .filter-count{margin-right:auto;font-size:11px;font-weight:700;color:#6b7280;white-space:nowrap}
     .filter-clear{padding:6px 10px;border:1px solid #e5e7eb;border-radius:8px;font-size:11px;font-weight:700;background:#f9fafb;color:#374151;cursor:pointer;white-space:nowrap;transition:background .15s}
     .filter-clear:hover{background:#f3f4f6;border-color:#d1d5db}
-    main{width:100%;max-width:1280px;margin:0 auto;padding:24px;min-width:0}
-    .top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+    main{width:100%;max-width:1280px;margin:0 auto;padding:20px 24px 24px;min-width:0}
+    .top{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:14px}
+    .top:not(:has(.top-context > :not(.hidden))){display:none}
+    .top-context{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+    .top-context label:not(.hidden){display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#4b5563}
+    .top-context label.hidden{display:none}
+    .top-context select{min-height:38px;padding:6px 10px;border:1px solid #d1d5db;border-radius:9px;background:#fff;font-size:12px;color:#111827}
     .card{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:16px}
-    .actions{display:flex;gap:8px;flex-wrap:wrap}
+    .table-card{padding:0;overflow:hidden}
+    .table-card-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:12px 16px;border-bottom:1px solid #e5e7eb;background:#fff}
+    .table-card-title{margin:0;color:#111827;font-size:13.5px;font-weight:800}
+    .table-card-actions{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px}
+    .table-card-actions button:not(.table-export-icon):not(.hidden),.table-card-actions .button:not(.hidden){display:inline-flex;min-height:34px;align-items:center;justify-content:center;gap:6px;padding:0 12px;font-size:12px;white-space:nowrap;transition:background .15s,border-color .15s,color .15s}
+    .table-card-actions button:disabled{opacity:.55;cursor:not-allowed}
+    .table-export-icon{width:34px;height:34px;padding:0;display:inline-flex;align-items:center;justify-content:center;border:1px solid #e5e7eb;border-radius:9px;background:#fff;color:#4b5563;font-size:14px;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+    .table-export-icon--excel{color:#047857;border-color:#a7f3d0;background:#ecfdf5}
+    .table-export-icon--excel:hover{background:#047857;border-color:#047857;color:#fff}
+    .table-export-icon--pdf{color:#b91c1c;border-color:#fecaca;background:#fef2f2}
+    .table-export-icon--pdf:hover{background:#b91c1c;border-color:#b91c1c;color:#fff}
+    .actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-right:auto}
     button,.button{border:0;border-radius:9px;padding:9px 12px;font-weight:700;text-decoration:none;cursor:pointer}
-    .primary{background:#0047AB;color:#fff}.dark{background:#111827;color:#fff}.muted{background:#f3f4f6;color:#111827}
+    .top button,.top .button{display:inline-flex;min-height:38px;align-items:center;justify-content:center;gap:6px;padding:7px 13px;font-size:12.5px;white-space:nowrap;transition:background .15s,border-color .15s,color .15s}
+    .primary{background:#0047AB;color:#fff;border:1px solid #0047AB}.primary:hover{background:#003a8c;border-color:#003a8c}
+    .dark{background:#111827;color:#fff;border:1px solid #111827}.dark:hover{background:#1f2937}
+    .muted{background:#fff;color:#111827;border:1px solid #d1d5db}.muted:hover{border-color:#0047AB;background:#eff6ff;color:#0047AB}
     .table-wrap{overflow:auto} table{width:100%;border-collapse:collapse;font-size:12px} th{background:#111827;color:#fff;text-align:right;padding:10px} td{border-bottom:1px solid #e5e7eb;padding:10px}
     .hidden{display:none}.error{color:#b91c1c}.success{color:#047857}.badge{border-radius:999px;padding:3px 8px;background:#f3f4f6}
     .form-error{margin:0 0 12px;padding:10px 12px;border:1px solid #fecaca;border-radius:10px;background:#fef2f2;color:#b91c1c;font-size:13px;font-weight:700}
     @media(max-width:767.98px){
       .shell{display:block}
-      .sidebar{position:fixed;top:0;bottom:0;height:100vh;max-height:100vh;padding:18px 12px;border-left:0;border-right:1px solid #e5e7eb}
+      .sidebar{position:fixed;top:0;bottom:0;height:100vh;max-height:100vh;padding:18px 12px;border-right:0;border-left:1px solid #e5e7eb}
       .sidebar-header{display:flex}
       .sidebar-caption{margin:12px 10px 8px}
       .sidebar-nav{grid-template-columns:1fr;overflow:visible;padding-bottom:0}
-      .sidebar-link{min-height:40px;white-space:normal}
-      .sidebar-footer{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:8px;padding-top:8px}
-      .sidebar-footer form{margin:0}
-      .sidebar-logout{width:auto}
+      .sidebar-link{min-height:42px;white-space:normal}
+      .sidebar-footer{margin-top:auto;padding-top:12px}
+      .page-topbar-inner{padding:0 16px}
+      .page-topbar-title{font-size:15px}
       main{padding:16px}
     }
     @media(max-width:640px){
       main{padding:16px}
-      .top{align-items:flex-start;flex-direction:column}
+      .top{align-items:stretch;flex-direction:column}
+      .actions{margin-right:0}
       .table-wrap table{min-width:640px}
     }
   </style>
@@ -83,15 +110,15 @@
     if ($currentUser?->hasRole('super_admin')) {
       $sidebarTitle = 'إدارة النظام';
       $sidebarLinks = [
-        ['الرئيسية', '/admin', 'layout-dashboard'],
+        ['لوحة المؤشرات', '/admin', 'layout-dashboard'],
         ['الشركات', '/admin/companies', 'building-2'],
-        ['المحطات وأجهزتها', '/admin/stations', 'fuel'],
+        ['المحطات والأجهزة', '/admin/stations', 'fuel'],
         ['المستخدمون', '/admin/users', 'users'],
         ['العمال', '/admin/workers', 'hard-hat'],
         ['المركبات', '/admin/vehicles', 'car-front'],
         ['السائقون', '/admin/drivers', 'id-card'],
-        ['سجل التفويلات', '/admin/transactions', 'receipt-text'],
         ['الوقود والأسعار', '/admin/fuel-types', 'droplet'],
+        ['سجل التفويلات', '/admin/transactions', 'receipt-text'],
         ['سجل التدقيق', '/admin/audit-logs', 'clipboard-list'],
       ];
     } elseif ($currentUser?->hasRole('company_admin')) {
@@ -121,9 +148,9 @@
     <div class="offcanvas-header sidebar-header">
       <a class="sidebar-brand" href="{{ $currentUser?->hasRole('super_admin') ? '/admin' : '/dashboard' }}">
         <span class="sidebar-brand-mark"><i data-lucide="fuel" class="h-4 w-4"></i></span>
-        <span><span class="block">PETROFLEET</span><span id="admin-sidebar-title" class="text-[10px] font-bold text-[#0047AB]">{{ $sidebarTitle }}</span></span>
+        <span><span class="block">PETROFLEET</span><span id="admin-sidebar-title" style="display:block;font-size:11px;font-weight:700;color:#0047AB;letter-spacing:0">{{ $sidebarTitle }}</span></span>
       </a>
-      <button class="btn-close d-md-none" type="button" data-sidebar-close ></button>
+      <button class="btn-close d-md-none" type="button" data-sidebar-close aria-label="إغلاق القائمة"></button>
     </div>
     <div class="sidebar-caption">{{ $sidebarTitle }}</div>
     <nav class="sidebar-nav" aria-label="{{ $sidebarTitle }}">
@@ -136,51 +163,38 @@
     </nav>
     <div class="sidebar-footer">
       <form method="POST" action="/logout" onsubmit="handleLogout(event)">@csrf
-        <button class="sidebar-logout" type="submit">تسجيل الخروج</button>
+        <button class="sidebar-logout" type="submit">
+          <i data-lucide="log-out"></i>
+          <span>تسجيل الخروج</span>
+        </button>
       </form>
     </div>
   </aside>
-  <main>
-    <div class="top">
-      <div class="top-heading">
-        <button class="btn btn-outline-secondary d-md-none sidebar-toggle" type="button" data-bs-toggle="offcanvas" data-bs-target="#admin-sidebar" aria-controls="admin-sidebar" >
-          <i class="fa-solid fa-bars" aria-hidden="true"></i>
-          
-        </button>
-        <h1 style="margin:0;font-size:20px">{{ $title }}</h1>
-      </div>
-      <div class="actions">
-        <label id="wallet-company-filter" class="hidden">الشركة
-          <select id="wallet-company-select"></select>
-        </label>
-        <label id="cards-company-filter" class="hidden">الشركة
-          <select id="cards-company-select"></select>
-        </label>
-        @if(($resource ?? null) === 'companies')
-          <a class="button muted" href="{{ ($archived ?? false) ? '/admin/companies' : '/admin/companies/archived' }}">
-            {{ ($archived ?? false) ? 'الشركات الحالية' : 'الشركات المؤرشفة' }}
-          </a>
-        @endif
-        @if(($resource ?? null) === 'users')
-          <a class="button muted" href="{{ ($archived ?? false) ? '/admin/users' : '/admin/users/archived' }}">
-            {{ ($archived ?? false) ? 'المستخدمون الحاليون' : 'المستخدمون المؤرشفون' }}
-          </a>
-        @endif
-        @if(request()->is('admin/*'))
-          <button class="muted export-button" id="export-excel" type="button" title="تصدير ملف متوافق مع Excel">
-            <i class="fa-solid fa-file-excel" aria-hidden="true"></i>
-            <span>Excel</span>
+  <div class="main-column">
+    <header class="page-topbar">
+      <div class="page-topbar-inner">
+        <div class="top-heading">
+          <button class="btn btn-outline-secondary d-md-none sidebar-toggle" type="button" data-bs-toggle="offcanvas" data-bs-target="#admin-sidebar" aria-controls="admin-sidebar" aria-label="فتح القائمة">
+            <i class="fa-solid fa-bars" aria-hidden="true"></i>
           </button>
-          <button class="muted export-button" id="export-pdf" type="button" title="طباعة أو حفظ كملف PDF">
-            <i class="fa-solid fa-file-pdf" aria-hidden="true"></i>
-            <span>PDF</span>
-          </button>
-        @endif
-        <button class="muted" id="reload-btn" type="button">تحديث</button>
-        @include('partials.notifications-bell')
-        <button class="primary" id="new-btn" type="button">إضافة جديد</button>
+          <h1 class="page-topbar-title">{{ $title }}</h1>
+        </div>
+        <div class="page-topbar-actions">
+          @include('partials.notifications-bell')
+        </div>
       </div>
-    </div>
+    </header>
+    <main>
+      <div class="top">
+        <div class="top-context">
+          <label id="wallet-company-filter" class="hidden">الشركة
+            <select id="wallet-company-select"></select>
+          </label>
+          <label id="cards-company-filter" class="hidden">الشركة
+            <select id="cards-company-select"></select>
+          </label>
+        </div>
+      </div>
     <div id="message" class="card hidden"></div>
 
     {{-- Filter Bar --}}
@@ -247,7 +261,40 @@
         </section>
       </div>
     </div>
-    <div class="card">
+    <div class="card table-card">
+      <div class="table-card-header">
+        <h2 class="table-card-title">{{ $title }}</h2>
+        <div class="table-card-actions">
+          <button class="primary" id="new-btn" type="button">
+            <i class="fa-solid fa-plus" aria-hidden="true"></i>
+            <span>إضافة جديد</span>
+          </button>
+          @if(($resource ?? null) === 'companies')
+            <a class="button muted" href="{{ ($archived ?? false) ? '/admin/companies' : '/admin/companies/archived' }}">
+              <i class="fa-solid {{ ($archived ?? false) ? 'fa-arrow-right' : 'fa-box-archive' }}" aria-hidden="true"></i>
+              <span>{{ ($archived ?? false) ? 'الشركات الحالية' : 'الشركات المؤرشفة' }}</span>
+            </a>
+          @endif
+          @if(($resource ?? null) === 'users')
+            <a class="button muted" href="{{ ($archived ?? false) ? '/admin/users' : '/admin/users/archived' }}">
+              <i class="fa-solid {{ ($archived ?? false) ? 'fa-arrow-right' : 'fa-box-archive' }}" aria-hidden="true"></i>
+              <span>{{ ($archived ?? false) ? 'المستخدمون الحاليون' : 'المستخدمون المؤرشفون' }}</span>
+            </a>
+          @endif
+          <button class="muted" id="reload-btn" type="button">
+            <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
+            <span>تحديث</span>
+          </button>
+          @if(request()->is('admin/*'))
+            <button class="table-export-icon table-export-icon--excel" id="export-excel" type="button" title="تصدير ملف Excel" aria-label="تصدير ملف Excel">
+              <i class="fa-solid fa-file-excel" aria-hidden="true"></i>
+            </button>
+            <button class="table-export-icon table-export-icon--pdf" id="export-pdf" type="button" title="تصدير PDF / طباعة" aria-label="تصدير PDF أو طباعة">
+              <i class="fa-solid fa-file-pdf" aria-hidden="true"></i>
+            </button>
+          @endif
+        </div>
+      </div>
       <div class="table-wrap"><table>
         <thead><tr id="table-head"></tr></thead>
         <tbody id="table-body"><tr><td>جاري التحميل...</td></tr></tbody>
@@ -269,9 +316,11 @@
       </div>
     </section>
   </main>
+  </div>
 </div>
 <script>
 const RESOURCE = @json($resource);
+const PAGE_TITLE = @json($title);
 const IS_ARCHIVED = @json($archived ?? false);
 const CURRENT_ROLE = @json(auth()->user()?->getRoleNames()->first());
 const API = '/api/v1';
@@ -836,7 +885,7 @@ async function openForm(row=null){
     updateScopeFields();
   }
   document.getElementById('crud-modal-title').textContent=
-    `${creating?'إضافة':'تعديل'} — ${document.querySelector('main .top h1').textContent.trim()}`;
+    `${creating?'إضافة':'تعديل'} — ${PAGE_TITLE}`;
   clearFormError();
   window.PetroFleetAdminModal.getOrCreateInstance(document.getElementById('crud-modal')).show();
 }
@@ -927,7 +976,7 @@ function viewRow(index){
   if(!row)return;
   const c=config[RESOURCE];
   document.getElementById('record-view-title').textContent=
-    `تفاصيل ${document.querySelector('main .top h1').textContent.trim()}`;
+    `تفاصيل ${PAGE_TITLE}`;
 
   if(RESOURCE==='vehicles'){
     const fields=[
@@ -1093,7 +1142,7 @@ document.getElementById('export-excel')?.addEventListener('click',()=>{
     showMessage('لا توجد أعمدة قابلة للتصدير في هذه الصفحة',false);
     return;
   }
-  const title=document.querySelector('main .top h1').textContent.trim();
+  const title=PAGE_TITLE;
   const exportRows=[
     c.columns.map(key=>arabicColumns[key]||key),
     ...rows.map(row=>c.columns.map(key=>displayValue(row,key)))
