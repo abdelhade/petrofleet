@@ -251,7 +251,7 @@ class WorkerAppTest extends TestCase
         ]);
     }
 
-    public function test_fueling_lists_company_drivers_and_confirmation_rechecks_quota(): void
+    public function test_fueling_lists_only_whitelisted_drivers_for_vehicle_and_rechecks_quota(): void
     {
         $this->seed(DatabaseSeeder::class);
 
@@ -262,7 +262,7 @@ class WorkerAppTest extends TestCase
 
         $vehicle = Vehicle::with('fuelType')->firstOrFail();
         $assignedDriver = $vehicle->whitelistedDrivers()->firstOrFail();
-        $unassignedDriver = Driver::create([
+        $secondDriver = Driver::create([
             'company_id' => $vehicle->company_id,
             'name' => 'سائق غير معين',
             'national_id' => 'TEST-UNASSIGNED',
@@ -285,17 +285,16 @@ class WorkerAppTest extends TestCase
             'gps_lng' => 31.24435,
             'gps_captured_at' => $this->gpsCapturedAt(),
         ];
+
+        // 1. Only whitelisted driver appears for this vehicle
         $verification = $this->withToken($token)->postJson('/api/v1/fueling/verify-vehicle', [
             'method' => 'manual',
             'vehicle_id' => $vehicle->id,
             'device_code' => 'POS-DEMO-001',
             ...$gps,
         ])->assertOk()
-            ->assertJsonCount(2, 'data.eligible_drivers');
-        $this->assertEqualsCanonicalizing(
-            [$assignedDriver->id, $unassignedDriver->id],
-            array_column($verification->json('data.eligible_drivers'), 'id')
-        );
+            ->assertJsonCount(1, 'data.eligible_drivers')
+            ->assertJsonPath('data.eligible_drivers.0.id', $assignedDriver->id);
 
         $payload = [
             'vehicle_id' => $vehicle->id,
@@ -306,13 +305,45 @@ class WorkerAppTest extends TestCase
             ...$gps,
         ];
 
+        // 2. Unassigned driver is rejected at fueling confirm
         $this->withToken($token)->postJson('/api/v1/fueling/confirm', [
             ...$payload,
             'idempotency_key' => 'unassigned-driver-test',
-            'driver_id' => $unassignedDriver->id,
+            'driver_id' => $secondDriver->id,
+        ])->assertStatus(403)
+            ->assertJsonPath('code', 'DRIVER_VEHICLE_NOT_AUTHORIZED');
+
+        // 3. Assign the second driver to the same vehicle (multiple drivers per vehicle)
+        $adminToken = $this->postJson('/api/v1/auth/login', [
+            'username' => 'admin',
+            'password' => 'admin123',
+        ])->assertOk()->json('token');
+
+        $this->withToken($adminToken)->patchJson("/api/v1/super-admin/drivers/{$secondDriver->id}", [
+            'whitelisted_vehicle_ids' => [$vehicle->id],
+        ])->assertOk();
+
+        $verificationAfter = $this->withToken($token)->postJson('/api/v1/fueling/verify-vehicle', [
+            'method' => 'manual',
+            'vehicle_id' => $vehicle->id,
+            'device_code' => 'POS-DEMO-001',
+            ...$gps,
+        ])->assertOk()
+            ->assertJsonCount(2, 'data.eligible_drivers');
+        $this->assertEqualsCanonicalizing(
+            [$assignedDriver->id, $secondDriver->id],
+            array_column($verificationAfter->json('data.eligible_drivers'), 'id')
+        );
+
+        // 4. Newly assigned driver can fuel within daily quota
+        $this->withToken($token)->postJson('/api/v1/fueling/confirm', [
+            ...$payload,
+            'idempotency_key' => 'second-assigned-driver-test',
+            'driver_id' => $secondDriver->id,
         ])->assertOk()
             ->assertJsonPath('transaction.driver_name', 'سائق غير معين');
 
+        // 5. Daily quota is still enforced across both drivers on the vehicle
         $this->withToken($token)->postJson('/api/v1/fueling/confirm', [
             ...$payload,
             'idempotency_key' => 'daily-limit-test',
@@ -323,8 +354,12 @@ class WorkerAppTest extends TestCase
 
         $this->assertDatabaseCount('fuel_transactions', 1);
         $this->assertDatabaseHas('fuel_transactions', [
-            'idempotency_key' => 'unassigned-driver-test',
-            'driver_id' => $unassignedDriver->id,
+            'idempotency_key' => 'second-assigned-driver-test',
+            'driver_id' => $secondDriver->id,
+        ]);
+        $this->assertDatabaseHas('pos_rejections', [
+            'reason_code' => 'DRIVER_VEHICLE_NOT_AUTHORIZED',
+            'vehicle_id' => $vehicle->id,
         ]);
         $this->assertDatabaseHas('pos_rejections', [
             'reason_code' => 'DAILY_LIMIT_EXCEEDED',

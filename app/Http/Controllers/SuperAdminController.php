@@ -569,7 +569,7 @@ class SuperAdminController extends Controller
 
     public function vehicles()
     {
-        $vehicles = Vehicle::with(['company', 'fuelType', 'nfcTag'])
+        $vehicles = Vehicle::with(['company', 'fuelType', 'nfcTag', 'whitelistedDrivers:id,name,company_id'])
             ->whereHas('company')
             ->orderByDesc('created_at')
             ->get()
@@ -588,6 +588,8 @@ class SuperAdminController extends Controller
                 'tag_uid'              => $vehicle->nfcTag?->tag_uid,
                 'nfc_status'           => $vehicle->nfcTag?->status,
                 'qr_payload'           => $vehicle->qrPayload(),
+                'whitelisted_driver_ids' => $vehicle->whitelistedDrivers->pluck('id')->map(fn ($id) => (int) $id)->values()->toArray(),
+                'whitelisted_driver_names' => $vehicle->whitelistedDrivers->pluck('name')->implode('، '),
             ]);
 
         return response()->json(['success' => true, 'data' => $vehicles]);
@@ -692,7 +694,7 @@ class SuperAdminController extends Controller
 
     public function drivers()
     {
-        $drivers = Driver::with('company')
+        $drivers = Driver::with(['company', 'whitelistedVehicles:id,plate_number,model,company_id'])
             ->whereHas('company')
             ->withCount('transactions as total_trips')
             ->orderByDesc('id')
@@ -705,6 +707,8 @@ class SuperAdminController extends Controller
                 'phone' => $driver->phone,
                 'national_id' => $driver->national_id,
                 'is_locked' => $driver->locked_until && $driver->locked_until->isFuture(),
+                'whitelisted_vehicle_ids' => $driver->whitelistedVehicles->pluck('id')->map(fn ($id) => (int) $id)->values()->toArray(),
+                'whitelisted_vehicle_names' => $driver->whitelistedVehicles->pluck('plate_number')->implode('، '),
                 'total_trips' => $driver->total_trips,
                 'status' => $driver->status,
             ]);
@@ -714,12 +718,15 @@ class SuperAdminController extends Controller
 
     public function storeDriver(Request $request)
     {
+        $companyId = (int) $request->input('company_id');
         $validated = $request->validate([
             'company_id' => ['required', 'integer', Rule::exists('companies', 'id')->whereNull('deleted_at')],
             'name' => 'required|string|max:150',
             'phone' => 'nullable|string|max:50',
             'national_id' => 'nullable|string|max:50',
             'pin' => ['required', 'regex:/^\d{4,6}$/'],
+            'whitelisted_vehicle_ids' => ['nullable', 'array'],
+            'whitelisted_vehicle_ids.*' => ['integer', Rule::exists('vehicles', 'id')->where('company_id', $companyId)],
         ]);
 
         return DB::transaction(function () use ($request, $validated) {
@@ -732,12 +739,20 @@ class SuperAdminController extends Controller
                 'status' => 'active',
             ]);
 
+            $vehicleIds = array_values(array_unique(array_map('intval', $validated['whitelisted_vehicle_ids'] ?? [])));
+            if (!empty($vehicleIds)) {
+                $driver->whitelistedVehicles()->sync($vehicleIds);
+            }
+
             AuditService::record(
                 $request,
                 'driver.created',
                 'driver',
                 $driver->id,
-                ['company_id' => $driver->company_id]
+                [
+                    'company_id' => $driver->company_id,
+                    'whitelisted_vehicle_ids' => $vehicleIds,
+                ]
             );
 
             return response()->json([
@@ -757,16 +772,27 @@ class SuperAdminController extends Controller
             'national_id' => 'nullable|string|max:50',
             'status' => 'nullable|in:active,suspended',
             'pin' => ['nullable', 'regex:/^\d{4,6}$/'],
+            'whitelisted_vehicle_ids' => ['nullable', 'array'],
+            'whitelisted_vehicle_ids.*' => ['integer', Rule::exists('vehicles', 'id')->where('company_id', (int) $driver->company_id)],
         ]);
         $before = $driver->only(['name', 'phone', 'national_id', 'status']);
+        $beforeVehicles = $driver->whitelistedVehicles()->pluck('vehicles.id')->map(fn ($v) => (int) $v)->values()->toArray();
 
-        $driver->fill($request->only(['name', 'phone', 'national_id', 'status']));
-        if (!empty($validated['pin'])) {
-            $driver->pin_hash = Hash::make((string) $validated['pin']);
-            $driver->failed_attempts = 0;
-            $driver->locked_until = null;
-        }
-        $driver->save();
+        $afterVehicles = $beforeVehicles;
+        DB::transaction(function () use ($request, $driver, $validated, &$afterVehicles) {
+            $driver->fill($request->only(['name', 'phone', 'national_id', 'status']));
+            if (!empty($validated['pin'])) {
+                $driver->pin_hash = Hash::make((string) $validated['pin']);
+                $driver->failed_attempts = 0;
+                $driver->locked_until = null;
+            }
+            $driver->save();
+
+            if ($request->has('whitelisted_vehicle_ids')) {
+                $afterVehicles = array_values(array_unique(array_map('intval', $validated['whitelisted_vehicle_ids'] ?? [])));
+                $driver->whitelistedVehicles()->sync($afterVehicles);
+            }
+        });
 
         AuditService::record(
             $request,
@@ -774,8 +800,8 @@ class SuperAdminController extends Controller
             'driver',
             $driver->id,
             [
-                'before' => $before,
-                'after' => $driver->only(['name', 'phone', 'national_id', 'status']),
+                'before' => [...$before, 'whitelisted_vehicle_ids' => $beforeVehicles],
+                'after' => [...$driver->only(['name', 'phone', 'national_id', 'status']), 'whitelisted_vehicle_ids' => $afterVehicles],
                 'pin_reset' => !empty($validated['pin']),
             ]
         );

@@ -342,6 +342,7 @@ const arabicColumns = {
   company_name:'الشركة', model:'الطراز', fuel_type_id:'نوع الوقود', fuel_type_name:'نوع الوقود',
   max_liters_per_tx:'حد العملية (لتر)', daily_limit_liters:'الحد اليومي (لتر)',
   monthly_limit_liters:'الحد الشهري (لتر)', phone:'الهاتف', national_id:'الرقم القومي', is_locked:'مقفل',
+  whitelisted_vehicle_names:'المركبات المصرح بها', whitelisted_driver_names:'السائقون المصرح لهم',
   price_per_liter:'سعر اللتر', action:'الإجراء', entity_type:'نوع الكيان', entity_id:'معرف الكيان',
   ip_address:'عنوان IP', created_at:'وقت الإنشاء', tag_uid:'كود البطاقة', vehicle_id:'المركبة',
   device_code:'كود الجهاز',
@@ -415,7 +416,9 @@ const config = {
   },
   drivers: {
     endpoint:driverEndpoint,
-    columns:isSuperAdmin?['id','company_name','name','phone','national_id','status','is_locked']:['id','name','phone','national_id','status','is_locked'],
+    columns:isSuperAdmin
+      ?['id','company_name','name','phone','national_id','whitelisted_vehicle_names','status','is_locked']
+      :['id','name','phone','national_id','whitelisted_vehicle_names','status','is_locked'],
     fields:[
       ['name','اسم السائق','text'],['phone','الهاتف','text'],['national_id','الرقم القومي','text'],
       ['pin','PIN جديد (اختياري)','password'],['status','الحالة','select:active,suspended']
@@ -424,7 +427,7 @@ const config = {
       ...(isSuperAdmin?[['company_id','الشركة','select:companies']]:[]),
       ['name','اسم السائق','text'],['phone','الهاتف','text'],['national_id','الرقم القومي','text'],['pin','PIN','password']
     ],
-    lookups:isSuperAdmin?{companies:'/super-admin/companies'}:{},
+    lookups:{...(isSuperAdmin?{companies:'/super-admin/companies'}:{}),vehicles:vehicleEndpoint},
     createRequiredFields:[...(isSuperAdmin?['company_id']:[]),'name','pin'],
     create:driverEndpoint,update:driverEndpoint
   },
@@ -516,6 +519,7 @@ function displayValue(row,key){
   if(key==='liters' && row.liters===undefined && row.today)return row.today.liters;
   if(key==='sales' && row.sales===undefined && row.today)return row.today.sales;
   if(key==='active_workers' && row.active_workers===undefined && row.today)return row.active_workers;
+  if((key==='whitelisted_vehicle_names'||key==='whitelisted_driver_names') && !row[key])return '—';
   if(row[key]===null||row[key]===undefined)return '-';
   if(typeof row[key]==='object')return JSON.stringify(row[key]);
   return row[key];
@@ -865,6 +869,65 @@ async function openForm(row=null){
   }
   // ---- نهاية أسعار الوقود ----
 
+  // ---- المركبات المصرح بها للسائق (إنشاء + تعديل) ----
+  if(RESOURCE==='drivers'){
+    const allVehicles=Array.isArray(lookupOptions.vehicles)?lookupOptions.vehicles:[];
+    const selectedVehicleIds=new Set((row?.whitelisted_vehicle_ids||[]).map(id=>String(id)));
+    const section=document.createElement('div');
+    section.className='col-12';
+    section.id='driver-vehicles-section';
+    formFields.appendChild(section);
+
+    const renderDriverVehicles=(companyFilterId)=>{
+      const filtered=isSuperAdmin
+        ?allVehicles.filter(v=>companyFilterId!==''&&String(v.company_id)===String(companyFilterId))
+        :allVehicles;
+      const bodyHtml=isSuperAdmin&&companyFilterId===''
+        ?'<div class="text-muted small py-2">اختر الشركة أولاً لعرض المركبات التابعة لها.</div>'
+        :filtered.length===0
+          ?'<div class="text-muted small py-2">لا توجد مركبات مسجلة لهذه الشركة حالياً.</div>'
+          :'<div class="row g-2" style="max-height:210px;overflow-y:auto">'+
+            filtered.map(v=>{
+              const checked=selectedVehicleIds.has(String(v.id))?'checked':'';
+              return `<div class="col-12 col-md-6">
+                <label class="d-flex align-items-center gap-2 p-2 rounded border" style="cursor:pointer;background:#f9fafb;border-color:#e5e7eb;font-size:12.5px">
+                  <input class="form-check-input m-0" type="checkbox" name="whitelisted_vehicle_ids[]" value="${escapeHtml(v.id)}" ${checked}>
+                  <span><strong style="color:#111827">${escapeHtml(v.plate_number)}</strong>${v.model?` <span style="color:#6b7280">— ${escapeHtml(v.model)}</span>`:''}</span>
+                </label>
+              </div>`;
+            }).join('')+
+          '</div>';
+      section.innerHTML=
+        '<hr class="my-2">'+
+        '<div class="fw-bold mb-2" style="font-size:13px;color:#374151">'+
+          '<i class="fa-solid fa-car" style="color:#0047AB;margin-left:6px"></i>'+
+          ' المركبات المصرح بها للسائق '+
+          '<span style="font-size:11px;font-weight:400;color:#6b7280;margin-right:6px">(يمكن تعيين أكثر من سيارة للسائق وأكثر من سائق لنفس السيارة)</span>'+
+        '</div>'+
+        bodyHtml;
+      section.querySelectorAll('input[name="whitelisted_vehicle_ids[]"]').forEach(cb=>{
+        cb.addEventListener('change',()=>{
+          if(cb.checked)selectedVehicleIds.add(String(cb.value));
+          else selectedVehicleIds.delete(String(cb.value));
+        });
+      });
+    };
+
+    if(isSuperAdmin&&creating){
+      const companySelect=formFields.querySelector('select[name="company_id"]');
+      renderDriverVehicles(companySelect?.value||'');
+      companySelect?.addEventListener('change',()=>{
+        selectedVehicleIds.clear();
+        renderDriverVehicles(companySelect.value||'');
+      });
+    }else if(isSuperAdmin){
+      renderDriverVehicles(row?.company_id??'');
+    }else{
+      renderDriverVehicles('');
+    }
+  }
+  // ---- نهاية المركبات المصرح بها ----
+
   if(RESOURCE==='users'){
     const updateScopeFields=()=>{
       const role=roleSelect.value;
@@ -988,6 +1051,7 @@ function viewRow(index){
       ['الحد اليومي (لتر)',row.daily_limit_liters],
       ['الحد الشهري (لتر)',row.monthly_limit_liters],
       ['الحالة',row.status],
+      ['السائقون المصرح لهم',row.whitelisted_driver_names||'—'],
       ['كود NFC',row.tag_uid||'—'],
       ['حالة NFC',row.nfc_status||'—'],
     ];
@@ -1170,8 +1234,16 @@ document.getElementById('crud-form').addEventListener('submit',async e=>{
     if(value==='')return;
     // نتجاهل حقول fuel_price_* من الـ FormData — هنتعامل معها تحت
     if(key.startsWith('fuel_price_'))return;
+    // نتجاهل حقول المركبات المصرح بها — هنتعامل معها كمصفوفة تحت
+    if(key==='whitelisted_vehicle_ids[]')return;
     body[key]=value;
   });
+
+  if(RESOURCE==='drivers'){
+    body['whitelisted_vehicle_ids']=Array.from(
+      document.querySelectorAll('#driver-vehicles-section input[name="whitelisted_vehicle_ids[]"]:checked')
+    ).map(inp=>parseInt(inp.value,10)).filter(n=>!Number.isNaN(n));
+  }
 
   // تجميع أسعار الوقود الخاصة بالشركة
   if(RESOURCE==='companies'){
