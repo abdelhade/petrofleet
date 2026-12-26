@@ -524,6 +524,7 @@ async function openCompanyView(companyId) {
           ['رقم اللوحة', vehicle.plate_number], ['الموديل', vehicle.model], ['نوع الوقود', vehicle.fuel_name],
           ['رقم NFC', vehicle.tag_uid || 'غير مربوط'], ['حد العملية', `${vehicle.max_liters_per_tx} لتر`],
           ['الحد اليومي', `${vehicle.daily_limit_liters} لتر`], ['الحد الشهري', `${vehicle.monthly_limit_liters} لتر`],
+          ['السائقون المصرح لهم', vehicle.whitelisted_driver_names || '—'],
           ['الحالة', vehicle.status === 'active' ? 'نشطة' : 'موقوفة']
         ]) },
         { label: 'تعديل', tone: 'neutral', action: () => openRecordEditModal('adminVehicle', vehicle) }
@@ -546,10 +547,11 @@ async function openCompanyView(companyId) {
       if (driver) addRowActions(row, [
         { label: 'عرض', tone: 'primary', action: () => showRecordDetails(`السائق ${driver.name}`, [
           ['الاسم', driver.name], ['الهاتف', driver.phone || '-'], ['الرقم القومي', driver.national_id || '-'],
+          ['المركبات المصرح بها', driver.whitelisted_vehicle_names || 'لا توجد سيارات معينة'],
           ['الحالة', driver.is_locked ? 'مقفل' : (driver.status === 'active' ? 'نشط' : 'موقوف')],
           ['عدد الرحلات', driver.total_trips || 0]
         ]) },
-        { label: 'تعديل', tone: 'neutral', action: () => openRecordEditModal('adminDriver', driver) }
+        { label: 'تعديل', tone: 'neutral', action: () => openRecordEditModal('adminDriver', { ...driver, company_id: companyId, _companyVehicles: vehicles }) }
       ]);
     });
 
@@ -1161,8 +1163,8 @@ async function loadCompanyDrivers() {
         </td>
         <td class="p-3.5">
           ${d.whitelisted_vehicle_ids.length > 0 
-            ? `<span class="text-[#0047AB] text-xs font-bold">محصور على (${d.whitelisted_vehicle_ids.length}) سيارات محددة</span>` 
-            : `<span class="text-neutral-600 text-xs">متاح لكافة سيارات الشركة</span>`}
+            ? `<span class="text-[#0047AB] text-xs font-bold">${d.whitelisted_vehicle_names || `(${d.whitelisted_vehicle_ids.length}) سيارات`}</span>` 
+            : `<span class="text-neutral-500 text-xs">لا توجد سيارات معينة</span>`}
         </td>
         <td class="p-3.5 font-mono font-bold text-neutral-900">${d.total_trips || 0}</td>
         <td class="p-2 text-center"></td>
@@ -1171,7 +1173,7 @@ async function loadCompanyDrivers() {
         { label: 'عرض', tone: 'primary', action: () => showRecordDetails(`السائق ${d.name}`, [
           ['الاسم', d.name], ['الهاتف', d.phone || '-'], ['الرقم القومي', d.national_id || '-'],
           ['الحالة', d.is_locked ? `مقفل حتى ${new Date(d.locked_until).toLocaleString('ar-EG')}` : (d.status === 'active' ? 'نشط' : 'موقوف')],
-          ['المركبات المسموح بها', d.whitelisted_vehicle_ids.length ? d.whitelisted_vehicle_ids.join('، ') : 'كل مركبات الشركة'],
+          ['المركبات المسموح بها', d.whitelisted_vehicle_names || 'لا توجد سيارات معينة'],
           ['عدد الرحلات', d.total_trips || 0]
         ]) },
         { label: 'تعديل', tone: 'neutral', action: () => openRecordEditModal('companyDriver', d) },
@@ -1184,12 +1186,49 @@ async function loadCompanyDrivers() {
   }
 }
 
+async function openAddDriverModal() {
+  const container = document.getElementById('driver-vehicles-container');
+  container.innerHTML = '<span class="text-[11px] text-neutral-400">جاري تحميل المركبات...</span>';
+  openModal('modal-add-driver');
+  try {
+    const res = await authFetch(`${API_BASE}/company/vehicles`);
+    const vehicles = res?.success && Array.isArray(res.data) ? res.data : [];
+    container.replaceChildren();
+    if (!vehicles.length) {
+      const empty = document.createElement('span');
+      empty.className = 'text-[11px] text-neutral-400';
+      empty.textContent = 'لا توجد مركبات مسجلة للشركة حالياً';
+      container.appendChild(empty);
+      return;
+    }
+    vehicles.forEach(v => {
+      const label = document.createElement('label');
+      label.className = 'flex items-center gap-2 rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs cursor-pointer hover:border-[#0047AB]';
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.name = 'whitelisted_vehicle_ids[]';
+      checkbox.value = String(v.id);
+      checkbox.className = 'accent-[#0047AB]';
+      const text = document.createElement('span');
+      text.textContent = v.model ? `${v.plate_number} — ${v.model}` : v.plate_number;
+      label.append(checkbox, text);
+      container.appendChild(label);
+    });
+  } catch {
+    container.innerHTML = '<span class="text-[11px] text-red-600">تعذر تحميل المركبات</span>';
+  }
+}
+
 async function submitAddDriver(e) {
   e.preventDefault();
+  const vehicleIds = Array.from(
+    document.querySelectorAll('#driver-vehicles-container input[name="whitelisted_vehicle_ids[]"]:checked')
+  ).map(inp => Number(inp.value)).filter(n => !Number.isNaN(n));
   const payload = {
     name: document.getElementById('driver-name').value,
     phone: document.getElementById('driver-phone').value,
-    pin: document.getElementById('driver-pin').value
+    pin: document.getElementById('driver-pin').value,
+    whitelisted_vehicle_ids: vehicleIds
   };
 
   const res = await authFetch(`${API_BASE}/company/drivers`, {
@@ -1937,6 +1976,19 @@ async function openRecordEditModal(kind, record) {
     }
     adminFuelOptions = response.data.fuels;
   }
+  let driverVehiclesList = null;
+  if (kind === 'companyDriver') {
+    const response = await authFetch(`${API_BASE}/company/vehicles`);
+    driverVehiclesList = response?.success && Array.isArray(response.data) ? response.data : [];
+  } else if (kind === 'adminDriver') {
+    if (Array.isArray(record._companyVehicles)) {
+      driverVehiclesList = record._companyVehicles;
+    } else {
+      const response = await authFetch(`${API_BASE}/super-admin/vehicles`);
+      const all = response?.success && Array.isArray(response.data) ? response.data : [];
+      driverVehiclesList = all.filter(v => String(v.company_id) === String(record.company_id));
+    }
+  }
 
   const titles = {
     company: 'تعديل إعدادات الشركة',
@@ -1992,6 +2044,40 @@ async function openRecordEditModal(kind, record) {
     container.appendChild(wrapper);
   });
 
+  if (driverVehiclesList !== null) {
+    const selectedIds = new Set((record.whitelisted_vehicle_ids || []).map(id => String(id)));
+    const wrapper = document.createElement('div');
+    wrapper.className = 'sm:col-span-2';
+    const heading = document.createElement('label');
+    heading.className = 'mb-1.5 block text-xs font-bold text-neutral-700';
+    heading.textContent = 'المركبات المصرح بها للسائق (يمكن اختيار أكثر من سيارة)';
+    const box = document.createElement('div');
+    box.className = 'grid max-h-44 grid-cols-1 gap-1.5 overflow-y-auto rounded-xl border border-neutral-200 bg-neutral-50 p-2 sm:grid-cols-2';
+    if (!driverVehiclesList.length) {
+      const empty = document.createElement('span');
+      empty.className = 'text-xs text-neutral-400';
+      empty.textContent = 'لا توجد مركبات مسجلة لهذه الشركة حالياً';
+      box.appendChild(empty);
+    } else {
+      driverVehiclesList.forEach(v => {
+        const lbl = document.createElement('label');
+        lbl.className = 'flex cursor-pointer items-center gap-2 rounded-lg border border-neutral-200 bg-white px-2.5 py-2 text-xs hover:border-[#0047AB]';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.name = 'whitelisted_vehicle_ids[]';
+        cb.value = String(v.id);
+        cb.checked = selectedIds.has(String(v.id));
+        cb.className = 'accent-[#0047AB]';
+        const text = document.createElement('span');
+        text.textContent = v.model ? `${v.plate_number} — ${v.model}` : v.plate_number;
+        lbl.append(cb, text);
+        box.appendChild(lbl);
+      });
+    }
+    wrapper.append(heading, box);
+    container.appendChild(wrapper);
+  }
+
   const error = document.getElementById('record-edit-error');
   error.textContent = '';
   error.classList.add('hidden');
@@ -2007,6 +2093,12 @@ async function submitRecordEdit(event) {
   const edit = activeEditRecord;
   const formData = new FormData(event.currentTarget);
   const payload = Object.fromEntries(formData.entries());
+  delete payload['whitelisted_vehicle_ids[]'];
+  if (edit.kind === 'companyDriver' || edit.kind === 'adminDriver') {
+    payload.whitelisted_vehicle_ids = Array.from(
+      event.currentTarget.querySelectorAll('input[name="whitelisted_vehicle_ids[]"]:checked')
+    ).map(inp => Number(inp.value)).filter(n => !Number.isNaN(n));
+  }
   for (const key of ['credit_limit', 'latitude', 'longitude', 'geofence_radius_meters',
     'price_per_liter', 'fuel_type_id', 'max_liters_per_tx', 'daily_limit_liters', 'monthly_limit_liters']) {
     if (payload[key] !== undefined && payload[key] !== '') payload[key] = Number(payload[key]);

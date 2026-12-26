@@ -478,7 +478,7 @@
       <div id="company-content-drivers" class="company-tab-content space-y-3 hidden">
         <div class="flex items-center justify-between">
           <h3 class="font-bold text-sm text-neutral-900">السائقون وأكواد الـ PIN</h3>
-          <button onclick="openModal('modal-add-driver')" class="bg-[#0047AB] text-white font-bold px-3 py-2 rounded-xl text-xs flex items-center gap-1.5">
+          <button onclick="openAddDriverModal()" class="bg-[#0047AB] text-white font-bold px-3 py-2 rounded-xl text-xs flex items-center gap-1.5">
             <i data-lucide="plus" class="w-3.5 h-3.5"></i>
             سائق جديد
           </button>
@@ -960,6 +960,12 @@
           <div>
             <label for="driver-pin" class="block text-neutral-700 font-bold mb-1">كود PIN (4-6 أرقام)</label>
             <input type="password" id="driver-pin" required maxlength="6" pattern="[0-9]{4,6}" placeholder="1234" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2 text-center font-mono font-bold">
+          </div>
+        </div>
+        <div>
+          <span class="block text-neutral-700 font-bold mb-1">المركبات المصرح بها <span class="font-normal text-neutral-500">(يمكن اختيار أكثر من سيارة)</span></span>
+          <div id="driver-vehicles-container" class="max-h-40 overflow-y-auto grid grid-cols-1 gap-1.5 p-2 rounded-xl bg-neutral-50 border border-neutral-200">
+            <span class="text-[11px] text-neutral-400">جاري تحميل المركبات...</span>
           </div>
         </div>
         <div class="flex justify-end gap-2 pt-2">

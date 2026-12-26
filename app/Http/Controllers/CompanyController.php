@@ -82,7 +82,7 @@ class CompanyController extends Controller
     {
         $companyId = $request->tenant_company_id;
 
-        $vehicles = Vehicle::with(['fuelType', 'nfcTag'])
+        $vehicles = Vehicle::with(['fuelType', 'nfcTag', 'whitelistedDrivers:id,name,company_id'])
             ->where('company_id', $companyId)
             ->withSum(['transactions as consumed_month_liters' => function ($q) {
                 $q->whereMonth('created_at', now()->month)
@@ -106,6 +106,8 @@ class CompanyController extends Controller
                     'daily_limit_liters' => $v->daily_limit_liters,
                     'monthly_limit_liters' => $v->monthly_limit_liters,
                     'consumed_month_liters' => (float) ($v->consumed_month_liters ?? 0),
+                    'whitelisted_driver_ids' => $v->whitelistedDrivers->pluck('id')->map(fn ($id) => (int) $id)->values()->toArray(),
+                    'whitelisted_driver_names' => $v->whitelistedDrivers->pluck('name')->implode('، '),
                     'status' => $v->status,
                 ];
             });
@@ -452,7 +454,8 @@ class CompanyController extends Controller
                     'failed_attempts' => $d->failed_attempts,
                     'locked_until' => $d->locked_until,
                     'is_locked' => $d->locked_until && $d->locked_until > now(),
-                    'whitelisted_vehicle_ids' => $d->whitelistedVehicles->pluck('id')->toArray(),
+                    'whitelisted_vehicle_ids' => $d->whitelistedVehicles->pluck('id')->map(fn ($id) => (int) $id)->values()->toArray(),
+                    'whitelisted_vehicle_names' => $d->whitelistedVehicles->pluck('plate_number')->implode('، '),
                     'total_trips' => $d->total_trips,
                     'status' => $d->status,
                 ];
@@ -468,23 +471,28 @@ class CompanyController extends Controller
     {
         $companyId = $request->tenant_company_id;
 
-        $request->validate([
+        $validated = $request->validate([
             'name' => 'required|string|max:150',
+            'phone' => 'nullable|string|max:50',
+            'national_id' => 'nullable|string|max:50',
             'pin' => ['required', 'regex:/^\d{4,6}$/'],
+            'whitelisted_vehicle_ids' => ['nullable', 'array'],
+            'whitelisted_vehicle_ids.*' => ['integer', Rule::exists('vehicles', 'id')->where('company_id', $companyId)],
         ]);
 
-        return DB::transaction(function () use ($request, $companyId) {
+        return DB::transaction(function () use ($request, $validated, $companyId) {
             $driver = Driver::create([
                 'company_id' => $companyId,
-                'name' => trim($request->name),
-                'phone' => $request->phone,
-                'national_id' => $request->national_id,
-                'pin_hash' => Hash::make((string) $request->pin),
+                'name' => trim($validated['name']),
+                'phone' => $validated['phone'] ?? null,
+                'national_id' => $validated['national_id'] ?? null,
+                'pin_hash' => Hash::make((string) $validated['pin']),
                 'status' => 'active',
             ]);
 
-            if (is_array($request->whitelisted_vehicle_ids) && count($request->whitelisted_vehicle_ids) > 0) {
-                $driver->whitelistedVehicles()->sync($request->whitelisted_vehicle_ids);
+            $vehicleIds = array_values(array_unique(array_map('intval', $validated['whitelisted_vehicle_ids'] ?? [])));
+            if (!empty($vehicleIds)) {
+                $driver->whitelistedVehicles()->sync($vehicleIds);
             }
 
             // ---- إشعارات ----
@@ -507,20 +515,31 @@ class CompanyController extends Controller
             'national_id' => 'nullable|string|max:50',
             'status' => 'nullable|in:active,suspended',
             'pin' => ['nullable', 'regex:/^\d{4,6}$/'],
+            'whitelisted_vehicle_ids' => ['nullable', 'array'],
+            'whitelisted_vehicle_ids.*' => ['integer', Rule::exists('vehicles', 'id')->where('company_id', $companyId)],
         ]);
 
         $driver = Driver::where('id', $id)
             ->where('company_id', $companyId)
             ->firstOrFail();
         $before = $driver->only(['name', 'phone', 'national_id', 'status']);
+        $beforeVehicles = $driver->whitelistedVehicles()->pluck('vehicles.id')->map(fn ($v) => (int) $v)->values()->toArray();
+        $afterVehicles = $beforeVehicles;
 
-        $driver->fill($request->only(['name', 'phone', 'national_id', 'status']));
-        if (!empty($validated['pin'])) {
-            $driver->pin_hash = Hash::make((string) $validated['pin']);
-            $driver->failed_attempts = 0;
-            $driver->locked_until = null;
-        }
-        $driver->save();
+        DB::transaction(function () use ($request, $driver, $validated, &$afterVehicles) {
+            $driver->fill($request->only(['name', 'phone', 'national_id', 'status']));
+            if (!empty($validated['pin'])) {
+                $driver->pin_hash = Hash::make((string) $validated['pin']);
+                $driver->failed_attempts = 0;
+                $driver->locked_until = null;
+            }
+            $driver->save();
+
+            if ($request->has('whitelisted_vehicle_ids')) {
+                $afterVehicles = array_values(array_unique(array_map('intval', $validated['whitelisted_vehicle_ids'] ?? [])));
+                $driver->whitelistedVehicles()->sync($afterVehicles);
+            }
+        });
 
         AuditService::record(
             $request,
@@ -528,8 +547,8 @@ class CompanyController extends Controller
             'driver',
             $driver->id,
             [
-                'before' => $before,
-                'after' => $driver->only(['name', 'phone', 'national_id', 'status']),
+                'before' => [...$before, 'whitelisted_vehicle_ids' => $beforeVehicles],
+                'after' => [...$driver->only(['name', 'phone', 'national_id', 'status']), 'whitelisted_vehicle_ids' => $afterVehicles],
                 'pin_reset' => !empty($validated['pin']),
             ]
         );

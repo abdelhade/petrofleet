@@ -210,10 +210,11 @@ class VehicleVerificationService
         $maxAffordable      = $effectivePrice > 0 ? floor(($availableFunds / $effectivePrice) * 100) / 100 : 0;
         $maxAllowed         = min((float) $vehicle->max_liters_per_tx, $remainingDaily, $remainingMonthly, $maxAffordable);
 
-        $drivers = Driver::where('company_id', $company->id)
-            ->where('status', 'active')
-            ->orderBy('name')
-            ->get(['id', 'name', 'phone']);
+        $drivers = $vehicle->whitelistedDrivers()
+            ->where('drivers.company_id', $company->id)
+            ->where('drivers.status', 'active')
+            ->orderBy('drivers.name')
+            ->get(['drivers.id', 'drivers.name', 'drivers.phone']);
 
         return response()->json([
             'success' => true,
