@@ -1,5 +1,9 @@
 @import 'bootstrap/dist/css/bootstrap.rtl.min.css';
 
+.sidebar.offcanvas-md {
+    background-color: #fff !important;
+}
+
 .crud-modal .modal-dialog {
     max-width: 720px;
     padding: 1rem;
@@ -104,7 +108,9 @@
 
     body.admin-export-page .sidebar,
     body.admin-export-page .sidebar-toggle,
+    body.admin-export-page .page-topbar-actions,
     body.admin-export-page .top .actions,
+    body.admin-export-page .table-card-header,
     body.admin-export-page .modal,
     body.admin-export-page #message,
     body.admin-export-page #qr-preview,
@@ -116,6 +122,21 @@
 
     body.admin-export-page .shell {
         display: block !important;
+    }
+
+    body.admin-export-page .main-column {
+        background: #fff !important;
+        min-height: auto !important;
+    }
+
+    body.admin-export-page .page-topbar {
+        position: static !important;
+        box-shadow: none !important;
+    }
+
+    body.admin-export-page .page-topbar-inner {
+        padding: 0 0 8px !important;
+        min-height: auto !important;
     }
 
     body.admin-export-page main {

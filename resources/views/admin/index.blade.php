@@ -60,9 +60,9 @@
             <button class="btn btn-outline-secondary d-md-none sidebar-toggle" type="button" data-bs-toggle="offcanvas" data-bs-target="#admin-sidebar" aria-controls="admin-sidebar" aria-label="فتح القائمة">
               <i class="fa-solid fa-bars" aria-hidden="true"></i>
             </button>
-            <h1>لوحة مؤشرات الإدارة</h1>
+            <span class="admin-dashboard-topbar-title">لوحة مؤشرات الإدارة</span>
           </div>
-          <div style="display:flex;align-items:center;gap:8px">
+          <div class="admin-dashboard-header-actions">
             @include('partials.notifications-bell')
           </div>
         </div>

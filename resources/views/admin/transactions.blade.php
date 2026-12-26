@@ -10,66 +10,90 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   <style>
     *{box-sizing:border-box}
-    body{margin:0;background:#f4f6fb;font-family:Arial,"Segoe UI",Tahoma,sans-serif;color:#111827}
-    .shell{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:100vh}
+    body{margin:0;background:#f9fafb;font-family:Arial,"Segoe UI",Tahoma,sans-serif;color:#111827}
+    .shell{display:grid;grid-template-columns:250px minmax(0,1fr);min-height:100vh}
 
     /* ── Sidebar ── */
-    .sidebar{--bs-offcanvas-width:min(280px,85vw);position:sticky;top:0;height:100vh;overflow-y:auto;display:flex;flex-direction:column;padding:18px 12px;background:#fff;border-left:1px solid #e5e7eb}
-    .sidebar.offcanvas-md .sidebar-header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 8px}
-    .sidebar-brand{display:flex;align-items:center;gap:10px;padding:4px 8px;color:#111827;text-decoration:none;font-size:14px;font-weight:900}
-    .sidebar-brand-mark{width:34px;height:34px;display:flex;align-items:center;justify-content:center;border-radius:10px;background:#111827;color:#fff}
-    .sidebar-caption{margin:22px 10px 8px;color:#6b7280;font-size:10px;font-weight:700}
+    .sidebar{--bs-offcanvas-width:min(280px,85vw);position:sticky;top:0;height:100vh;overflow-y:auto;display:flex;flex-direction:column;padding:18px 12px;background:#fff !important;border-left:1px solid #e5e7eb}
+    .sidebar.offcanvas-md .sidebar-header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 8px 16px;border-bottom:1px solid #f3f4f6}
+    .sidebar-brand{display:flex;align-items:center;gap:10px;color:#111827;text-decoration:none;font-size:14.4px;font-weight:900;letter-spacing:.03em}
+    .sidebar-brand-mark{width:36px;height:36px;flex:0 0 36px;display:flex;align-items:center;justify-content:center;border-radius:10px;background:#111827;color:#fff}
+    .sidebar-caption{margin:16px 10px 8px;color:#6b7280;font-size:11px;font-weight:700}
     .sidebar-nav{display:grid;gap:4px}
-    .sidebar-link{display:flex;align-items:center;gap:10px;padding:10px;border-radius:10px;color:#374151;text-decoration:none;font-size:12px;font-weight:700;white-space:nowrap;transition:background .15s,color .15s}
+    .sidebar-link{display:flex;min-height:42px;align-items:center;gap:10px;padding:9.5px 12px;border-radius:10px;color:#374151;text-decoration:none;font-size:13px;font-weight:700;white-space:nowrap;transition:background .15s,color .15s}
     .sidebar-link:hover{background:#f3f4f6;color:#111827}
-    .sidebar-link.is-active{background:#eff6ff;color:#0047AB}
-    .sidebar-link i{width:16px;height:16px;flex:0 0 16px}
+    .sidebar-link.is-active{background:#eff6ff;color:#0047AB;box-shadow:inset -3px 0 0 #0047AB}
+    .sidebar-link i,.sidebar-link svg{width:16px;height:16px;flex:0 0 16px}
     .sidebar-footer{margin-top:auto;padding-top:12px;border-top:1px solid #e5e7eb}
-    .sidebar-footer form{margin-top:6px}
-    .sidebar-logout{width:100%;text-align:right;background:#f3f4f6;color:#111827;border:0;border-radius:9px;padding:9px 12px;font-weight:700;cursor:pointer}
+    .sidebar-footer form{margin:0}
+    .sidebar-logout{display:flex;width:100%;min-height:42px;align-items:center;gap:10px;text-align:right;background:#f3f4f6;color:#111827;border:0;border-radius:10px;padding:9.5px 12px;font-size:13px;font-weight:700;cursor:pointer;transition:background .15s,color .15s}
+    .sidebar-logout:hover{background:#e5e7eb;color:#111827}
+    .sidebar-logout i,.sidebar-logout svg{width:16px;height:16px;flex:0 0 16px}
+
+    /* ── Main column & topbar ── */
+    .main-column{min-width:0;display:flex;flex-direction:column;min-height:100vh;background:#f9fafb}
+    .page-topbar{position:sticky;top:0;z-index:1020;border-bottom:1px solid #e5e7eb;background:#fff;box-shadow:0 1px 3px rgb(17 24 39 / 4%)}
+    .page-topbar-inner{display:flex;max-width:1400px;min-height:64px;margin:0 auto;align-items:center;justify-content:space-between;gap:16px;padding:0 24px}
+    .page-topbar-left{display:flex;min-width:0;align-items:center;gap:12px}
+    .page-topbar-title{margin:0;color:#111827;font-size:16px;font-weight:900;white-space:nowrap}
+    .page-topbar-actions{display:flex;flex-shrink:0;align-items:center;gap:8px}
 
     /* ── Main ── */
-    main{width:100%;max-width:1400px;margin:0 auto;padding:24px;min-width:0}
+    main{width:100%;max-width:1400px;margin:0 auto;padding:20px 24px 24px;min-width:0}
 
-    /* ── Page header ── */
-    .page-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:20px}
-    .page-header-left{display:flex;align-items:center;gap:10px}
-    .page-header h1{margin:0;font-size:20px;font-weight:900}
-    .page-header p{margin:4px 0 0;font-size:12px;color:#6b7280}
-    .header-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-    .btn{border:0;border-radius:9px;padding:8px 14px;font-weight:700;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;text-decoration:none;white-space:nowrap}
-    .btn-primary{background:#0047AB;color:#fff}
-    .btn-primary:hover{background:#003a8c}
-    .btn-muted{background:#f3f4f6;color:#111827;border:1px solid #e5e7eb}
-    .btn-muted:hover{background:#e9ecef}
+    /* ── Buttons ── */
+    .btn{border:0;border-radius:9px;min-height:38px;padding:7px 14px;font-weight:700;font-size:12.5px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;text-decoration:none;white-space:nowrap;transition:background .15s,border-color .15s,color .15s}
+    .btn-primary{background:#0047AB;color:#fff;border:1px solid #0047AB}
+    .btn-primary:hover{background:#003a8c;border-color:#003a8c}
+    .btn-muted{background:#fff;color:#111827;border:1px solid #d1d5db}
+    .btn-muted:hover{border-color:#0047AB;background:#eff6ff;color:#0047AB}
     .btn-danger{background:#fef2f2;color:#b91c1c;border:1px solid #fecaca}
     .btn-danger:hover{background:#fee2e2}
 
     /* ── KPI strip ── */
-    .kpi-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px}
-    .kpi{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:16px 18px}
-    .kpi-label{font-size:11px;font-weight:700;color:#6b7280;margin-bottom:6px}
-    .kpi-value{font-size:22px;font-weight:900;color:#111827;line-height:1}
-    .kpi-sub{font-size:11px;color:#9ca3af;margin-top:4px}
+    .kpi-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}
+    .kpi{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+    .kpi-label{font-size:12px;font-weight:700;color:#6b7280}
+    .kpi-value{font-size:20px;font-weight:900;color:#111827;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
     .kpi--blue .kpi-value{color:#0047AB}
     .kpi--green .kpi-value{color:#047857}
-    .kpi--red .kpi-value{color:#b91c1c}
     .kpi--amber .kpi-value{color:#b45309}
 
     /* ── Filter panel ── */
-    .filter-panel{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:16px 18px;margin-bottom:16px}
-    .filter-panel-title{font-size:12px;font-weight:700;color:#374151;margin-bottom:12px;display:flex;align-items:center;gap:6px}
-    .filter-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
-    .filter-item{display:flex;flex-direction:column;gap:4px}
-    .filter-item label{font-size:11px;font-weight:700;color:#6b7280}
-    .filter-item input,.filter-item select{padding:8px 10px;border:1px solid #e5e7eb;border-radius:8px;font-size:12px;outline:none;width:100%;background:#f9fafb;transition:border-color .15s}
+    .filter-panel{background:#f9fafb;border-bottom:1px solid #e5e7eb;padding:12px 16px;display:grid;gap:10px}
+    .filter-panel[hidden]{display:none}
+    .filter-row{display:grid;gap:10px;align-items:end}
+    .filter-row--top{grid-template-columns:minmax(220px,2fr) repeat(4,minmax(0,1fr))}
+    .filter-row--bottom{grid-template-columns:repeat(4,minmax(0,1fr)) auto}
+    .filter-item{display:flex;flex-direction:column;gap:4px;min-width:0}
+    .filter-item label{font-size:11px;font-weight:700;color:#6b7280;white-space:nowrap}
+    .filter-item input,.filter-item select{height:36px;padding:6px 10px;border:1px solid #e5e7eb;border-radius:8px;font-size:12px;outline:none;width:100%;background:#fff;color:#111827;transition:border-color .15s,background .15s}
     .filter-item input:focus,.filter-item select:focus{border-color:#0047AB;background:#fff}
-    .filter-actions{display:flex;gap:8px;margin-top:12px;align-items:center}
-    .filter-count{font-size:11px;font-weight:700;color:#6b7280;margin-right:auto}
+    .filter-actions{display:flex;gap:6px;align-items:center}
+    .filter-actions .btn{height:36px;min-height:36px;padding:0 14px}
+    .filter-toggle-btn{height:34px;padding:0 12px;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid #d1d5db;border-radius:9px;background:#fff;color:#111827;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;transition:background .15s,border-color .15s,color .15s}
+    .filter-toggle-btn:hover,.filter-toggle-btn[aria-expanded="true"],.filter-toggle-btn.has-active{border-color:#0047AB;background:#eff6ff;color:#0047AB}
+    .filter-active-badge{display:inline-flex;min-width:18px;height:18px;padding:0 5px;align-items:center;justify-content:center;border-radius:999px;background:#0047AB;color:#fff;font-size:10.5px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+    .filter-active-badge[hidden]{display:none}
 
     /* ── Table ── */
     .table-card{background:#fff;border:1px solid #e5e7eb;border-radius:14px;overflow:hidden}
+    .table-card-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid #e5e7eb;background:#fff}
+    .table-card-heading{display:inline-flex;align-items:center;gap:8px;min-width:0}
+    .table-card-title{margin:0;color:#111827;font-size:13.5px;font-weight:800;white-space:nowrap}
+    .table-count-badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:#f3f4f6;color:#4b5563;font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+    .table-card-actions{display:inline-flex;align-items:center;gap:6px}
+    .table-export-icon{width:34px;height:34px;padding:0;display:inline-flex;align-items:center;justify-content:center;border:1px solid #e5e7eb;border-radius:9px;background:#fff;color:#4b5563;font-size:14px;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+    .table-export-icon:hover:not(:disabled){border-color:#0047AB;background:#eff6ff;color:#0047AB}
+    .table-export-icon:disabled{opacity:.55;cursor:wait}
+    .table-export-icon--excel{color:#047857;border-color:#a7f3d0;background:#ecfdf5}
+    .table-export-icon--excel:hover:not(:disabled){background:#047857;border-color:#047857;color:#fff}
+    .table-export-icon--pdf{color:#b91c1c;border-color:#fecaca;background:#fef2f2}
+    .table-export-icon--pdf:hover:not(:disabled){background:#b91c1c;border-color:#b91c1c;color:#fff}
     .table-scroll{overflow-x:auto}
+    .per-page-wrap{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#6b7280;font-weight:700}
+    .per-page-wrap select{height:32px;padding:0 8px;border:1px solid #e5e7eb;border-radius:8px;background:#fff;font-size:12px;color:#111827;outline:none;cursor:pointer}
+    .per-page-wrap select:focus{border-color:#0047AB}
     table{width:100%;border-collapse:collapse;font-size:12px}
     thead th{background:#111827;color:#fff;text-align:right;padding:11px 12px;font-weight:700;white-space:nowrap;position:sticky;top:0;z-index:1}
     tbody tr{transition:background .1s}
@@ -148,15 +172,33 @@
     .toast-error{background:#fef2f2;color:#b91c1c;border:1px solid #fecaca}
 
     /* ── Responsive ── */
+    @media(max-width:1100px){
+      .filter-row--top{grid-template-columns:repeat(2,minmax(0,1fr))}
+      .filter-row--top .filter-item:first-child{grid-column:1 / -1}
+      .filter-row--bottom{grid-template-columns:repeat(2,minmax(0,1fr))}
+      .filter-row--bottom .filter-actions{grid-column:1 / -1;justify-content:flex-end}
+    }
     @media(max-width:1024px){.kpi-strip{grid-template-columns:repeat(2,1fr)}}
     @media(max-width:767.98px){
       .shell{display:block}
-      .sidebar{position:fixed;top:0;bottom:0;height:100vh;max-height:100vh;border-left:0;border-right:1px solid #e5e7eb}
+      .sidebar{position:fixed;top:0;bottom:0;height:100vh;max-height:100vh;border-right:0;border-left:1px solid #e5e7eb}
+      .page-topbar-inner{padding:0 16px}
+      .page-topbar-title{font-size:15px}
       .kpi-strip{grid-template-columns:repeat(2,1fr)}
       .detail-grid{grid-template-columns:1fr}
       main{padding:16px}
     }
-    @media(max-width:480px){.kpi-strip{grid-template-columns:1fr}}
+    @media(max-width:480px){
+      .kpi-strip,.filter-row--top,.filter-row--bottom{grid-template-columns:1fr}
+      .kpi{padding:12px 14px}
+    }
+    @media print{
+      .sidebar,.page-topbar-actions,.filter-panel,.table-card-actions,.pagination-bar{display:none!important}
+      .shell{display:block!important}
+      .main-column{background:#fff!important}
+      main{max-width:none!important;padding:0!important}
+      .table-card{border:0!important}
+    }
   </style>
 </head>
 <body>
@@ -165,15 +207,15 @@
   {{-- ── Sidebar ── --}}
   @php
     $sidebarLinks = [
-      ['الرئيسية',         '/admin',             'layout-dashboard'],
+      ['لوحة المؤشرات',    '/admin',             'layout-dashboard'],
       ['الشركات',          '/admin/companies',    'building-2'],
-      ['المحطات وأجهزتها', '/admin/stations',     'fuel'],
+      ['المحطات والأجهزة', '/admin/stations',     'fuel'],
       ['المستخدمون',       '/admin/users',        'users'],
       ['العمال',           '/admin/workers',      'hard-hat'],
       ['المركبات',         '/admin/vehicles',     'car-front'],
       ['السائقون',         '/admin/drivers',      'id-card'],
-      ['سجل التفويلات',    '/admin/transactions', 'receipt-text'],
       ['الوقود والأسعار',  '/admin/fuel-types',   'droplet'],
+      ['سجل التفويلات',    '/admin/transactions', 'receipt-text'],
       ['سجل التدقيق',      '/admin/audit-logs',   'clipboard-list'],
     ];
   @endphp
@@ -183,15 +225,15 @@
         <span class="sidebar-brand-mark"><i data-lucide="fuel" class="h-4 w-4"></i></span>
         <span>
           <span class="block">PETROFLEET</span>
-          <span id="sidebar-title" style="font-size:10px;font-weight:700;color:#0047AB">إدارة النظام</span>
+          <span id="sidebar-title" style="display:block;font-size:11px;font-weight:700;color:#0047AB;letter-spacing:0">إدارة النظام</span>
         </span>
       </a>
-      <button class="btn-close d-md-none" type="button" data-bs-dismiss="offcanvas" data-bs-target="#admin-sidebar"></button>
+      <button class="btn-close d-md-none" type="button" data-bs-dismiss="offcanvas" data-bs-target="#admin-sidebar" aria-label="إغلاق القائمة"></button>
     </div>
     <div class="sidebar-caption">الإدارة</div>
-    <nav class="sidebar-nav">
+    <nav class="sidebar-nav" aria-label="أقسام الإدارة">
       @foreach($sidebarLinks as [$label, $href, $icon])
-        <a href="{{ $href }}" class="sidebar-link{{ request()->is(ltrim($href,'/')) ? ' is-active' : '' }}">
+        <a href="{{ $href }}" class="sidebar-link{{ request()->is(ltrim($href,'/')) ? ' is-active' : '' }}" @if(request()->is(ltrim($href,'/'))) aria-current="page" @endif>
           <i data-lucide="{{ $icon }}"></i>
           <span>{{ $label }}</span>
         </a>
@@ -199,143 +241,142 @@
     </nav>
     <div class="sidebar-footer">
       <form method="POST" action="/logout" onsubmit="handleLogout(event)">@csrf
-        <button class="sidebar-logout" type="submit">تسجيل الخروج</button>
+        <button class="sidebar-logout" type="submit">
+          <i data-lucide="log-out"></i>
+          <span>تسجيل الخروج</span>
+        </button>
       </form>
     </div>
   </aside>
 
   {{-- ── Main ── --}}
-  <main>
-
-    {{-- Page header --}}
-    <div class="page-header">
-      <div class="page-header-left">
-        <button class="btn btn-muted d-md-none" type="button"
-          data-bs-toggle="offcanvas" data-bs-target="#admin-sidebar">
-          <i class="fa-solid fa-bars"></i>
-        </button>
-        <div>
-          <h1>سجل التفويلات</h1>
-          <p>جميع عمليات تعبئة الوقود — مع التفاصيل الكاملة والفلاتر</p>
+  <div class="main-column">
+    <header class="page-topbar">
+      <div class="page-topbar-inner">
+        <div class="page-topbar-left">
+          <button class="btn btn-outline-secondary d-md-none sidebar-toggle" type="button"
+            data-bs-toggle="offcanvas" data-bs-target="#admin-sidebar" aria-controls="admin-sidebar" aria-label="فتح القائمة">
+            <i class="fa-solid fa-bars" aria-hidden="true"></i>
+          </button>
+          <h1 class="page-topbar-title">سجل التفويلات</h1>
+        </div>
+        <div class="page-topbar-actions">
+          @include('partials.notifications-bell')
         </div>
       </div>
-      <div class="header-actions">
-        <button class="btn btn-muted" id="btn-export-excel" type="button">
-          <i class="fa-solid fa-file-excel"></i> Excel
-        </button>
-        <button class="btn btn-muted" id="btn-print" type="button" onclick="window.print()">
-          <i class="fa-solid fa-print"></i> طباعة
-        </button>
-        @include('partials.notifications-bell')
-        <button class="btn btn-primary" id="btn-refresh" type="button">
-          <i class="fa-solid fa-arrows-rotate"></i> تحديث
-        </button>
-      </div>
-    </div>
+    </header>
+    <main>
 
     {{-- KPI strip --}}
     <div class="kpi-strip">
       <div class="kpi kpi--blue">
-        <div class="kpi-label">إجمالي العمليات</div>
-        <div class="kpi-value" id="kpi-count">—</div>
-        <div class="kpi-sub">المكتملة حسب الفلتر</div>
+        <span class="kpi-label">إجمالي العمليات</span>
+        <span class="kpi-value" id="kpi-count">—</span>
       </div>
       <div class="kpi kpi--green">
-        <div class="kpi-label">إجمالي المبيعات</div>
-        <div class="kpi-value" id="kpi-amount">—</div>
-        <div class="kpi-sub">جنيه مصري</div>
+        <span class="kpi-label">إجمالي المبيعات</span>
+        <span class="kpi-value" id="kpi-amount">—</span>
       </div>
       <div class="kpi">
-        <div class="kpi-label">إجمالي اللترات</div>
-        <div class="kpi-value" id="kpi-liters">—</div>
-        <div class="kpi-sub">لتر وقود</div>
+        <span class="kpi-label">إجمالي اللترات</span>
+        <span class="kpi-value" id="kpi-liters">—</span>
       </div>
       <div class="kpi kpi--amber">
-        <div class="kpi-label">عمليات مشبوهة</div>
-        <div class="kpi-value" id="kpi-flagged">—</div>
-        <div class="kpi-sub">مُعلَّمة للمراجعة</div>
-      </div>
-    </div>
-
-    {{-- Filter panel --}}
-    <div class="filter-panel">
-      <div class="filter-panel-title">
-        <i class="fa-solid fa-filter" style="color:#0047AB"></i>
-        فلاتر البحث
-      </div>
-      <div class="filter-grid">
-        <div class="filter-item" style="grid-column:span 2 / span 2">
-          <label for="f-search">بحث (رقم لوحة / كود / سائق / شركة / عامل)</label>
-          <input id="f-search" type="search" placeholder="ابحث هنا..." autocomplete="off">
-        </div>
-        <div class="filter-item">
-          <label for="f-company">الشركة</label>
-          <select id="f-company">
-            <option value="">كل الشركات</option>
-          </select>
-        </div>
-        <div class="filter-item">
-          <label for="f-station">المحطة</label>
-          <select id="f-station">
-            <option value="">كل المحطات</option>
-          </select>
-        </div>
-        <div class="filter-item">
-          <label for="f-attendant">العامل</label>
-          <select id="f-attendant">
-            <option value="">كل العمال</option>
-          </select>
-        </div>
-        <div class="filter-item">
-          <label for="f-fuel">نوع الوقود</label>
-          <select id="f-fuel">
-            <option value="">كل الأنواع</option>
-          </select>
-        </div>
-        <div class="filter-item">
-          <label for="f-status">الحالة</label>
-          <select id="f-status">
-            <option value="">الكل</option>
-            <option value="completed">مكتملة</option>
-            <option value="reversed">معكوسة</option>
-          </select>
-        </div>
-        <div class="filter-item">
-          <label for="f-flagged">المشبوهة</label>
-          <select id="f-flagged">
-            <option value="">الكل</option>
-            <option value="1">مشبوهة فقط</option>
-            <option value="0">غير مشبوهة</option>
-          </select>
-        </div>
-        <div class="filter-item">
-          <label for="f-from">من تاريخ</label>
-          <input id="f-from" type="date">
-        </div>
-        <div class="filter-item">
-          <label for="f-to">إلى تاريخ</label>
-          <input id="f-to" type="date">
-        </div>
-        <div class="filter-item">
-          <label for="f-per-page">سجلات في الصفحة</label>
-          <select id="f-per-page">
-            <option value="25">25</option>
-            <option value="50" selected>50</option>
-            <option value="100">100</option>
-          </select>
-        </div>
-      </div>
-      <div class="filter-actions">
-        <button class="btn btn-primary" id="btn-search" type="button">
-          <i class="fa-solid fa-magnifying-glass"></i> بحث
-        </button>
-        <button class="btn btn-muted" id="btn-clear-filters" type="button">مسح الفلاتر</button>
-        <span class="filter-count" id="filter-count" aria-live="polite"></span>
+        <span class="kpi-label">مشبوهة</span>
+        <span class="kpi-value" id="kpi-flagged">—</span>
       </div>
     </div>
 
     {{-- Table --}}
     <div class="table-card">
+      <div class="table-card-header">
+        <div class="table-card-heading">
+          <h2 class="table-card-title">سجل العمليات</h2>
+          <span class="table-count-badge" id="filter-count" aria-live="polite">—</span>
+        </div>
+        <div class="table-card-actions">
+          <button class="filter-toggle-btn" id="btn-toggle-filters" type="button" aria-expanded="false" aria-controls="filter-panel">
+            <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+            <span>فلاتر</span>
+            <span class="filter-active-badge" id="filter-active-badge" hidden>0</span>
+          </button>
+          <button class="table-export-icon" id="btn-refresh" type="button" title="تحديث البيانات" aria-label="تحديث البيانات">
+            <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
+          </button>
+          <button class="table-export-icon table-export-icon--excel" id="btn-export-excel" type="button" title="تصدير ملف Excel" aria-label="تصدير ملف Excel">
+            <i class="fa-solid fa-file-excel" aria-hidden="true"></i>
+          </button>
+          <button class="table-export-icon table-export-icon--pdf" id="btn-print" type="button" title="تصدير PDF / طباعة" aria-label="تصدير PDF أو طباعة" onclick="window.print()">
+            <i class="fa-solid fa-file-pdf" aria-hidden="true"></i>
+          </button>
+        </div>
+      </div>
+
+      {{-- Collapsible filter panel --}}
+      <div class="filter-panel" id="filter-panel" role="search" aria-label="فلاتر سجل التفويلات" hidden>
+        <div class="filter-row filter-row--top">
+          <div class="filter-item">
+            <label for="f-search">بحث</label>
+            <input id="f-search" type="search" placeholder="رقم اللوحة، الكود، السائق، الشركة أو العامل..." autocomplete="off">
+          </div>
+          <div class="filter-item">
+            <label for="f-company">الشركة</label>
+            <select id="f-company">
+              <option value="">الكل</option>
+            </select>
+          </div>
+          <div class="filter-item">
+            <label for="f-station">المحطة</label>
+            <select id="f-station">
+              <option value="">الكل</option>
+            </select>
+          </div>
+          <div class="filter-item">
+            <label for="f-attendant">العامل</label>
+            <select id="f-attendant">
+              <option value="">الكل</option>
+            </select>
+          </div>
+          <div class="filter-item">
+            <label for="f-fuel">نوع الوقود</label>
+            <select id="f-fuel">
+              <option value="">الكل</option>
+            </select>
+          </div>
+        </div>
+        <div class="filter-row filter-row--bottom">
+          <div class="filter-item">
+            <label for="f-status">الحالة</label>
+            <select id="f-status">
+              <option value="">الكل</option>
+              <option value="completed">مكتملة</option>
+              <option value="reversed">معكوسة</option>
+            </select>
+          </div>
+          <div class="filter-item">
+            <label for="f-flagged">المشبوهة</label>
+            <select id="f-flagged">
+              <option value="">الكل</option>
+              <option value="1">مشبوهة فقط</option>
+              <option value="0">غير مشبوهة</option>
+            </select>
+          </div>
+          <div class="filter-item">
+            <label for="f-from">من تاريخ</label>
+            <input id="f-from" type="date">
+          </div>
+          <div class="filter-item">
+            <label for="f-to">إلى تاريخ</label>
+            <input id="f-to" type="date">
+          </div>
+          <div class="filter-actions">
+            <button class="btn btn-primary" id="btn-search" type="button">
+              <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> بحث
+            </button>
+            <button class="btn btn-muted" id="btn-clear-filters" type="button" title="مسح الفلاتر">مسح</button>
+          </div>
+        </div>
+      </div>
       <div class="table-scroll">
         <table>
           <thead>
@@ -362,12 +403,23 @@
         </table>
       </div>
       <div class="pagination-bar" id="pagination-bar" style="display:none">
-        <span class="pagination-info" id="pagination-info"></span>
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+          <span class="pagination-info" id="pagination-info"></span>
+          <label class="per-page-wrap" for="f-per-page">
+            <span>لكل صفحة</span>
+            <select id="f-per-page">
+              <option value="25">25</option>
+              <option value="50" selected>50</option>
+              <option value="100">100</option>
+            </select>
+          </label>
+        </div>
         <div class="pagination-btns" id="pagination-btns"></div>
       </div>
     </div>
 
   </main>
+  </div>
 </div>
 
 {{-- ── Detail Modal ── --}}
@@ -411,7 +463,7 @@ async function apiFetch(path, opts={}){
 
 function esc(v){ return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]); }
 
-function fmt(n, digits=2){ return Number(n).toLocaleString('ar-EG',{minimumFractionDigits:digits,maximumFractionDigits:digits}); }
+function fmt(n, digits=2){ return (Number(n)||0).toLocaleString('en-US',{minimumFractionDigits:digits,maximumFractionDigits:digits}); }
 
 function fmtDate(iso){
   if(!iso) return '—';
@@ -522,8 +574,7 @@ async function loadTransactions(page=1){
       document.getElementById('kpi-flagged').textContent = fmt(res.stats.flagged_count, 0);
     }
 
-    document.getElementById('filter-count').textContent =
-      `${fmt(lastMeta.total,0)} سجل إجمالي — صفحة ${lastMeta.current_page} من ${lastMeta.last_page}`;
+    document.getElementById('filter-count').textContent = `${fmt(lastMeta.total,0)} سجل`;
 
     renderTable();
     renderPagination();
@@ -589,10 +640,19 @@ function renderPagination(){
   const info = document.getElementById('pagination-info');
   const btns = document.getElementById('pagination-btns');
   bar.style.display = 'flex';
-  info.textContent  = `عرض ${fmt(lastMeta.from??1,0)} – ${fmt(lastMeta.to??1,0)} من ${fmt(lastMeta.total,0)}`;
+  if((lastMeta.total??0) === 0){
+    info.textContent = 'لا توجد سجلات';
+    btns.innerHTML = '';
+    return;
+  }
+  info.textContent  = `عرض ${fmt(lastMeta.from??1,0)}–${fmt(lastMeta.to??0,0)} من ${fmt(lastMeta.total,0)}`;
 
   const cur  = lastMeta.current_page;
   const last = lastMeta.last_page;
+  if(last <= 1){
+    btns.innerHTML = '';
+    return;
+  }
   let pages  = [];
   pages.push(1);
   for(let p=Math.max(2,cur-1); p<=Math.min(last-1,cur+1); p++) pages.push(p);
@@ -756,7 +816,35 @@ document.getElementById('btn-export-excel').addEventListener('click', ()=>{
 // ──────────────────────────────────────────────────────────────
 // Event listeners
 // ──────────────────────────────────────────────────────────────
-document.getElementById('btn-search').addEventListener('click',  ()=>loadTransactions(1));
+const FILTER_IDS = ['f-search','f-company','f-station','f-attendant','f-fuel','f-status','f-flagged','f-from','f-to'];
+const filterPanel = document.getElementById('filter-panel');
+const filterToggleBtn = document.getElementById('btn-toggle-filters');
+const filterActiveBadge = document.getElementById('filter-active-badge');
+
+function updateFilterBadge(){
+  const count = FILTER_IDS.reduce((total, id)=>total + (document.getElementById(id).value.trim() !== '' ? 1 : 0), 0);
+  filterActiveBadge.textContent = String(count);
+  filterActiveBadge.hidden = count === 0;
+  filterToggleBtn.classList.toggle('has-active', count > 0);
+}
+
+filterToggleBtn.addEventListener('click', ()=>{
+  const isOpen = filterPanel.hidden;
+  filterPanel.hidden = !isOpen;
+  filterToggleBtn.setAttribute('aria-expanded', String(isOpen));
+  if(isOpen) document.getElementById('f-search').focus();
+});
+
+FILTER_IDS.forEach(id=>{
+  const el = document.getElementById(id);
+  el.addEventListener('input', updateFilterBadge);
+  el.addEventListener('change', updateFilterBadge);
+});
+
+document.getElementById('btn-search').addEventListener('click', ()=>{
+  updateFilterBadge();
+  loadTransactions(1);
+});
 document.getElementById('btn-refresh').addEventListener('click', ()=>loadTransactions(currentPage));
 
 document.getElementById('btn-clear-filters').addEventListener('click', ()=>{
@@ -764,13 +852,15 @@ document.getElementById('btn-clear-filters').addEventListener('click', ()=>{
   ['f-company','f-station','f-attendant','f-fuel','f-status','f-flagged'].forEach(id=>{
     document.getElementById(id).value='';
   });
+  updateFilterBadge();
   loadTransactions(1);
 });
 
-// بحث بـ Enter
+// بحث بـ Enter وتغيير عدد السجلات
 document.getElementById('f-search').addEventListener('keydown', e=>{
   if(e.key==='Enter') loadTransactions(1);
 });
+document.getElementById('f-per-page').addEventListener('change', ()=>loadTransactions(1));
 
 async function handleLogout(event){
   event.preventDefault();

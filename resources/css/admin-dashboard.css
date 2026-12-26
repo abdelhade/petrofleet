@@ -24,16 +24,17 @@
     flex-direction: column;
     overflow-y: auto;
     border-left: 1px solid #e5e7eb;
-    background: #fff;
+    background: #fff !important;
     padding: 18px 12px;
 }
 
-.admin-sidebar-header {
+.admin-sidebar.offcanvas-md .admin-sidebar-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
-    padding: 4px 8px;
+    padding: 4px 8px 16px;
+    border-bottom: 1px solid #f3f4f6;
 }
 
 .admin-sidebar-brand {
@@ -41,16 +42,17 @@
     align-items: center;
     gap: 0.65rem;
     color: #111827;
-    font-size: 0.85rem;
+    font-size: 0.9rem;
     font-weight: 900;
+    letter-spacing: 0.03em;
     text-decoration: none;
 }
 
 .admin-sidebar-brand-mark {
     display: grid;
-    width: 34px;
-    height: 34px;
-    flex: 0 0 34px;
+    width: 36px;
+    height: 36px;
+    flex: 0 0 36px;
     place-items: center;
     border-radius: 10px;
     background: #111827;
@@ -58,15 +60,17 @@
 }
 
 .admin-sidebar-brand-caption {
-    color: var(--dashboard-blue);
-    font-size: 0.65rem;
+    display: block;
+    color: #0047ab;
+    font-size: 0.68rem;
     font-weight: 700;
+    letter-spacing: 0;
 }
 
 .admin-sidebar-section-title {
-    margin: 22px 10px 8px;
+    margin: 16px 10px 8px;
     color: #6b7280;
-    font-size: 0.65rem;
+    font-size: 0.68rem;
     font-weight: 700;
 }
 
@@ -77,13 +81,13 @@
 
 .admin-sidebar-link {
     display: flex;
-    min-height: 40px;
+    min-height: 42px;
     align-items: center;
     gap: 0.65rem;
     border-radius: 10px;
-    padding: 0.6rem;
+    padding: 0.6rem 0.75rem;
     color: #374151;
-    font-size: 0.75rem;
+    font-size: 0.8125rem;
     font-weight: 700;
     text-decoration: none;
     transition: background-color 150ms ease, color 150ms ease;
@@ -96,7 +100,8 @@
 
 .admin-sidebar-link.is-active {
     background: #eff6ff;
-    color: var(--dashboard-blue);
+    color: #0047ab;
+    box-shadow: inset -3px 0 0 #0047ab;
 }
 
 .admin-sidebar-link i {
@@ -118,17 +123,24 @@
 .admin-sidebar-logout {
     display: flex;
     width: 100%;
-    min-height: 40px;
+    min-height: 42px;
     align-items: center;
     gap: 0.65rem;
     border: 0;
     border-radius: 10px;
     background: #f3f4f6;
-    padding: 0.6rem;
+    padding: 0.6rem 0.75rem;
     color: #111827;
-    font-size: 0.75rem;
+    cursor: pointer;
+    font-size: 0.8125rem;
     font-weight: 700;
     text-align: right;
+    transition: background-color 150ms ease, color 150ms ease;
+}
+
+.admin-sidebar-logout:hover {
+    background: #e5e7eb;
+    color: #111827;
 }
 
 .admin-sidebar-logout i {
@@ -138,6 +150,7 @@
 
 .admin-main-column {
     min-width: 0;
+    background: #f9fafb;
 }
 
 .admin-dashboard-header {
@@ -146,26 +159,41 @@
     z-index: 1020;
     border-bottom: 1px solid #e5e7eb;
     background: #fff;
+    box-shadow: 0 1px 3px rgb(17 24 39 / 4%);
 }
 
 .admin-dashboard-header-inner {
     display: flex;
+    max-width: 80rem;
     min-height: 64px;
+    margin: 0 auto;
     align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
     padding: 0 1.5rem;
 }
 
 .admin-dashboard-title {
     display: flex;
+    min-width: 0;
     align-items: center;
     gap: 0.75rem;
 }
 
+.admin-dashboard-topbar-title,
 .admin-dashboard-title h1 {
     margin: 0;
     color: #111827;
-    font-size: 1.1rem;
+    font-size: 1rem;
     font-weight: 900;
+    white-space: nowrap;
+}
+
+.admin-dashboard-header-actions {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.5rem;
 }
 
 .dashboard-export-actions {
@@ -213,6 +241,20 @@
     align-items: flex-start;
     justify-content: space-between;
     gap: 1rem;
+}
+
+.dashboard-intro h1 {
+    margin: 0;
+    color: #111827;
+    font-size: 1.35rem;
+    font-weight: 900;
+    line-height: 1.3;
+}
+
+.dashboard-intro > div > p:first-of-type {
+    margin: 0.3rem 0 0;
+    color: #4b5563;
+    font-size: 0.875rem;
 }
 
 .dashboard-last-updated {
@@ -542,8 +584,8 @@
         width: var(--bs-offcanvas-width);
         height: 100vh;
         max-height: 100vh;
-        border-right: 1px solid #e5e7eb;
-        border-left: 0;
+        border-right: 0;
+        border-left: 1px solid #e5e7eb;
     }
 
     .admin-sidebar-section-title {
@@ -554,8 +596,9 @@
         padding: 0 1rem;
     }
 
+    .admin-dashboard-topbar-title,
     .admin-dashboard-title h1 {
-        font-size: 1rem;
+        font-size: 0.95rem;
     }
 
     .dashboard-kpis,
