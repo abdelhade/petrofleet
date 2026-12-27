@@ -138,7 +138,7 @@ class FuelingController extends Controller
             'driver_id'           => 'required|exists:drivers,id',
             'driver_pin'          => 'required|string',
             'verification_method' => 'nullable|in:nfc,qr,manual',
-            'odometer_image'      => 'nullable|image|mimes:jpg,jpeg,png,webp|max:5120',
+            'odometer_image'      => 'nullable|image|mimes:jpg,jpeg,png,webp|max:20480',
         ]);
 
         $verificationMethod = $request->input('verification_method') ?: 'nfc';

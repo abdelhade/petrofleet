@@ -424,7 +424,7 @@
           <span id="wa-odometer-label">اضغط لالتقاط أو اختيار صورة العداد</span>
         </label>
         <input type="file" id="wa-odometer-photo" accept="image/*" capture="environment" class="hidden" onchange="waPreviewOdometerPhoto(event)">
-        <img id="wa-odometer-preview" src="" alt="معاينة صورة العداد" class="hidden w-full object-cover rounded-xl border border-neutral-200" style="max-height:200px">
+        <img id="wa-odometer-preview" src="" alt="معاينة صورة العداد" class="hidden mx-auto object-cover rounded-xl border border-neutral-200" style="width:200px;height:200px;">
       </div>
 
       <div class="grid grid-cols-3 gap-2 pt-1">

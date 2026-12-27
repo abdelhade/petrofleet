@@ -780,7 +780,7 @@
               <span id="pos-odometer-label">اضغط لالتقاط أو إرفاق صورة العداد</span>
             </label>
             <input type="file" id="pos-odometer-photo" accept="image/*" capture="environment" class="hidden" onchange="posPreviewOdometerPhoto(event)">
-            <img id="pos-odometer-preview" src="" alt="معاينة العداد" class="hidden w-full max-h-36 object-cover rounded-xl border border-neutral-200">
+            <img id="pos-odometer-preview" src="" alt="معاينة العداد" class="hidden mx-auto object-cover rounded-xl border border-neutral-200" style="width:200px;height:200px;">
             <div class="grid grid-cols-3 gap-2">
               <button type="button" onclick="closePosOdometerModal()" class="col-span-1 bg-neutral-100 text-neutral-800 font-bold py-2.5 rounded-xl text-xs">رجوع</button>
               <button type="button" onclick="submitPosFinalWithOdometer()" id="btn-pos-final-confirm" class="col-span-2 bg-[#0047AB] hover:bg-neutral-900 text-white font-black py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5">
