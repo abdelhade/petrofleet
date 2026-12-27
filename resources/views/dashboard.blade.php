@@ -1127,6 +1127,6 @@
     </section>
   </div>
 
-  <script src="/app.js"></script>
+  <script src="/app.js?v={{ filemtime(public_path('app.js')) }}"></script>
 </body>
 </html>

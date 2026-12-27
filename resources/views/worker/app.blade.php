@@ -493,6 +493,6 @@
     </div>
   </div>
 
-  <script src="/worker-app.js"></script>
+  <script src="/worker-app.js?v={{ filemtime(public_path('worker-app.js')) }}"></script>
 </body>
 </html>
