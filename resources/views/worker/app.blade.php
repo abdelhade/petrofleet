@@ -400,7 +400,7 @@
   </nav>
 
   <!-- ODOMETER PHOTO CONFIRMATION MODAL -->
-  <div id="wa-odometer-modal" class="hidden fixed inset-0 z-50 bg-neutral-900/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-4">
+  <div id="wa-odometer-modal" class="hidden fixed inset-0 z-50 bg-neutral-900/80 backdrop-blur-sm items-end sm:items-center justify-center p-4">
     <div class="bg-white w-full max-w-md rounded-2xl p-5 space-y-4 shadow-2xl border border-neutral-200">
       <div class="flex items-center justify-between border-b border-neutral-200 pb-3">
         <div>
@@ -424,7 +424,7 @@
           <span id="wa-odometer-label">اضغط لالتقاط أو اختيار صورة العداد</span>
         </label>
         <input type="file" id="wa-odometer-photo" accept="image/*" capture="environment" class="hidden" onchange="waPreviewOdometerPhoto(event)">
-        <img id="wa-odometer-preview" src="" alt="معاينة صورة العداد" class="hidden w-full max-h-52 object-cover rounded-xl border border-neutral-200">
+        <img id="wa-odometer-preview" src="" alt="معاينة صورة العداد" class="hidden w-full object-cover rounded-xl border border-neutral-200" style="max-height:200px">
       </div>
 
       <div class="grid grid-cols-3 gap-2 pt-1">

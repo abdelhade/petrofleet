@@ -752,11 +752,19 @@ function openWorkerOdometerModal(liters) {
     alertEl.textContent = '';
     alertEl.classList.add('hidden');
   }
-  document.getElementById('wa-odometer-modal')?.classList.remove('hidden');
+  const modal = document.getElementById('wa-odometer-modal');
+  if (modal) {
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+  }
 }
 
 function closeWorkerOdometerModal() {
-  document.getElementById('wa-odometer-modal')?.classList.add('hidden');
+  const modal = document.getElementById('wa-odometer-modal');
+  if (modal) {
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+  }
 }
 
 function showWorkerOdometerAlert(msg) {
