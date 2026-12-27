@@ -2,6 +2,7 @@ package com.urca.petrofleet.worker
 
 import android.content.Intent
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -29,6 +30,7 @@ class CompanyAdminActivity : AppCompatActivity() {
         VEHICLES("المركبات", "مركبات الشركة واستهلاكها الشهري", "/company/vehicles", "vehicle.manage"),
         DRIVERS("السائقون", "السائقون وحالة حساباتهم", "/company/drivers", "driver.manage"),
         TRANSACTIONS("العمليات", "أحدث عمليات التموين المسجلة", "/company/transactions?limit=30", "transaction.view"),
+        STATEMENT("كشف الحساب", "الحركات المالية والرصيد التراكمي", "/company/statement", "ledger.view"),
         REPORTS("التقارير", "ملخص الاستهلاك حسب المركبة", "/company/reports", "report.view")
     }
 
@@ -45,6 +47,9 @@ class CompanyAdminActivity : AppCompatActivity() {
     private var requestVersion = 0
     private var reportTable: ReportTable? = null
     private var pendingExport: ByteArray? = null
+    private var statementType: String = "all"
+    private var statementFrom: String = ""
+    private var statementTo: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
@@ -76,6 +81,7 @@ class CompanyAdminActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnAdminVehicles).setOnClickListener { showSection(Section.VEHICLES) }
         findViewById<Button>(R.id.btnAdminDrivers).setOnClickListener { showSection(Section.DRIVERS) }
         findViewById<Button>(R.id.btnAdminTransactions).setOnClickListener { showSection(Section.TRANSACTIONS) }
+        findViewById<Button>(R.id.btnAdminStatement).setOnClickListener { showSection(Section.STATEMENT) }
         findViewById<Button>(R.id.btnAdminReports).setOnClickListener { showSection(Section.REPORTS) }
         findViewById<Button>(R.id.btnAdminRefresh).setOnClickListener { loadSection() }
         findViewById<Button>(R.id.btnAdminAdd).setOnClickListener { addCurrentItem() }
@@ -157,6 +163,7 @@ class CompanyAdminActivity : AppCompatActivity() {
             Section.VEHICLES to R.id.btnAdminVehicles,
             Section.DRIVERS to R.id.btnAdminDrivers,
             Section.TRANSACTIONS to R.id.btnAdminTransactions,
+            Section.STATEMENT to R.id.btnAdminStatement,
             Section.REPORTS to R.id.btnAdminReports
         )
         buttons.forEach { (section, buttonId) ->
@@ -383,7 +390,15 @@ class CompanyAdminActivity : AppCompatActivity() {
         val version = ++requestVersion
         content.removeAllViews()
         addMessage("جاري تحميل البيانات...")
-        api.get(section.path) { result ->
+        val requestPath = if (section == Section.STATEMENT) {
+            val params = mutableListOf("type=${Uri.encode(statementType)}", "per_page=50")
+            if (statementFrom.isNotBlank()) params += "from=${Uri.encode(statementFrom)}"
+            if (statementTo.isNotBlank()) params += "to=${Uri.encode(statementTo)}"
+            "${section.path}?${params.joinToString("&")}"
+        } else {
+            section.path
+        }
+        api.get(requestPath) { result ->
             if (version != requestVersion || section != selectedSection) return@get
             content.removeAllViews()
             if (!result.isSuccess) {
@@ -399,6 +414,7 @@ class CompanyAdminActivity : AppCompatActivity() {
                 Section.VEHICLES -> renderVehicles(result.body.optJSONArray("data") ?: JSONArray())
                 Section.DRIVERS -> renderDrivers(result.body.optJSONArray("data") ?: JSONArray())
                 Section.TRANSACTIONS -> renderTransactions(result.body.optJSONArray("data") ?: JSONArray())
+                Section.STATEMENT -> renderStatement(data)
                 Section.REPORTS -> {
                     reportTable = createReportTable(data)
                     updateExportActions()
@@ -572,6 +588,7 @@ class CompanyAdminActivity : AppCompatActivity() {
 
         for (index in 0 until transactions.length()) {
             val transaction = transactions.optJSONObject(index) ?: continue
+            val odometerUrl = transaction.optString("odometer_image_url").trim()
             addCard {
                 addCardTitle(transaction.optString("transaction_code").ifBlank { "عملية تموين" })
                 addCardLine("التاريخ: ${formatDate(transaction.optString("created_at"))}")
@@ -583,6 +600,114 @@ class CompanyAdminActivity : AppCompatActivity() {
                     "الكمية: ${formatLiters(transaction.optDouble("liters"))} • " +
                         "الإجمالي: ${formatCurrency(transaction.optDouble("total_amount"))}"
                 )
+                if (odometerUrl.isNotBlank() && odometerUrl != "null") {
+                    val photoBtn = Button(this@CompanyAdminActivity).apply {
+                        text = "📷 عرض صورة العداد"
+                        textSize = 12f
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(ContextCompat.getColor(this@CompanyAdminActivity, R.color.pf_cobalt))
+                        setBackgroundResource(R.drawable.bg_btn_muted)
+                        layoutParams = LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(8) }
+                        setOnClickListener {
+                            ImageDialogHelper.showOdometerImageDialog(this@CompanyAdminActivity, odometerUrl)
+                        }
+                    }
+                    addView(photoBtn)
+                }
+            }
+        }
+    }
+
+    private fun renderStatement(data: JSONObject) {
+        addCard {
+            addCardTitle("فلترة كشف الحساب")
+
+            val types = listOf("all" to "كل الحركات", "credit" to "إيداعات فقط", "debit" to "خصومات فقط")
+            val spinnerType = Spinner(this@CompanyAdminActivity).apply {
+                adapter = ArrayAdapter(this@CompanyAdminActivity, android.R.layout.simple_spinner_dropdown_item, types.map { it.second })
+                setSelection(types.indexOfFirst { it.first == statementType }.coerceAtLeast(0))
+                setBackgroundResource(R.drawable.bg_input)
+                layoutParams = LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) }
+            }
+            addView(spinnerType)
+
+            val dateRow = LinearLayout(this@CompanyAdminActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+            }
+            val etFrom = EditText(this@CompanyAdminActivity).apply {
+                hint = "من (YYYY-MM-DD)"
+                setText(statementFrom)
+                inputType = InputType.TYPE_CLASS_TEXT
+                textSize = 12f
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                setBackgroundResource(R.drawable.bg_input)
+                layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(6) }
+            }
+            val etTo = EditText(this@CompanyAdminActivity).apply {
+                hint = "إلى (YYYY-MM-DD)"
+                setText(statementTo)
+                inputType = InputType.TYPE_CLASS_TEXT
+                textSize = 12f
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                setBackgroundResource(R.drawable.bg_input)
+                layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f)
+            }
+            dateRow.addView(etFrom)
+            dateRow.addView(etTo)
+            addView(dateRow)
+
+            val btnApply = Button(this@CompanyAdminActivity).apply {
+                text = "تطبيق الفلتر"
+                textSize = 12f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(this@CompanyAdminActivity, R.color.pf_white))
+                setBackgroundResource(R.drawable.bg_btn_cobalt)
+                layoutParams = LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10) }
+                setOnClickListener {
+                    statementType = types.getOrNull(spinnerType.selectedItemPosition)?.first ?: "all"
+                    statementFrom = etFrom.text.toString().trim()
+                    statementTo = etTo.text.toString().trim()
+                    loadSection()
+                }
+            }
+            addView(btnApply)
+        }
+
+        val summary = data.optJSONObject("summary") ?: JSONObject()
+        addStatsRow(
+            "الرصيد الافتتاحي",
+            formatCurrency(summary.optDouble("opening_balance")),
+            "الرصيد الختامي",
+            formatCurrency(summary.optDouble("closing_balance"))
+        )
+        addStatsRow(
+            "إجمالي الإيداعات",
+            formatCurrency(summary.optDouble("total_credits")),
+            "إجمالي الخصومات",
+            formatCurrency(summary.optDouble("total_debits"))
+        )
+
+        val entries = data.optJSONArray("entries") ?: JSONArray()
+        if (entries.length() == 0) {
+            addMessage("لا توجد حركات مالية مطابقة للفلاتر.")
+            return
+        }
+        for (i in 0 until entries.length()) {
+            val e = entries.optJSONObject(i) ?: continue
+            val isCredit = e.optString("entry_type") == "credit"
+            val sign = if (isCredit) "+" else "-"
+            val plate = e.optString("plate_number").trim()
+            val txCode = e.optString("transaction_code").trim()
+            addCard {
+                addCardTitle("${e.optString("entry_label")} • $sign${formatCurrency(e.optDouble("amount"))}")
+                addCardLine("التاريخ: ${e.optString("created_at").ifBlank { "—" }}")
+                addCardLine("المصدر: ${e.optString("source_label").ifBlank { "—" }}")
+                addCardLine("الرصيد بعد: ${formatCurrency(e.optDouble("balance_after"))}")
+                if (plate.isNotBlank() && plate != "null") addCardLine("المركبة: $plate")
+                if (txCode.isNotBlank() && txCode != "null") addCardLine("المرجع: $txCode")
+                val desc = e.optString("description").trim()
+                if (desc.isNotBlank() && desc != "null") addCardLine("البيان: $desc")
             }
         }
     }
