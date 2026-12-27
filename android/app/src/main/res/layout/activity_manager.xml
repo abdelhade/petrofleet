@@ -241,9 +241,22 @@
             android:background="@color/pf_white"
             android:minWidth="0dp"
             android:paddingHorizontal="2dp"
-            android:text="العمليات"
+            android:text="التفويلات"
             android:textColor="@color/pf_text_secondary"
             android:textSize="10sp" />
+
+        <Button
+            android:id="@+id/btnManagerStatement"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@color/pf_white"
+            android:minWidth="0dp"
+            android:paddingHorizontal="2dp"
+            android:text="كشف حساب"
+            android:textColor="@color/pf_text_secondary"
+            android:textSize="10sp"
+            android:visibility="gone" />
 
         <Button
             android:id="@+id/btnManagerReports"

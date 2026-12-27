@@ -2,11 +2,17 @@ package com.urca.petrofleet.worker
 
 import android.content.Intent
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.Bundle
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.Spinner
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
@@ -21,7 +27,8 @@ class ManagerActivity : AppCompatActivity() {
         HOME("نظرة عامة", "ملخص تشغيل اليوم"),
         PEOPLE("العاملون", "حسابات العاملين وحالتهم"),
         ASSETS("الأجهزة", "أجهزة POS المرتبطة بالمحطة"),
-        TRANSACTIONS("العمليات", "أحدث عمليات التموين"),
+        TRANSACTIONS("سجل التفويلات", "أحدث عمليات التموين وصور العداد"),
+        STATEMENT("كشف حساب الشركات", "الحركات المالية والرصيد التراكمي للشركات"),
         REPORTS("التقارير", "ملخص المبيعات والاستهلاك")
     }
 
@@ -38,6 +45,12 @@ class ManagerActivity : AppCompatActivity() {
     private var requestVersion = 0
     private var reportTable: ReportTable? = null
     private var pendingExport: ByteArray? = null
+    private var txSearchQuery: String = ""
+    private var companiesCache: List<Pair<Int, String>> = emptyList()
+    private var selectedStatementCompanyId: Int? = null
+    private var statementType: String = "all"
+    private var statementFrom: String = ""
+    private var statementTo: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
@@ -67,6 +80,7 @@ class ManagerActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnManagerPeople).setOnClickListener { showSection(Section.PEOPLE) }
         findViewById<Button>(R.id.btnManagerAssets).setOnClickListener { showSection(Section.ASSETS) }
         findViewById<Button>(R.id.btnManagerTransactions).setOnClickListener { showSection(Section.TRANSACTIONS) }
+        findViewById<Button>(R.id.btnManagerStatement).setOnClickListener { showSection(Section.STATEMENT) }
         findViewById<Button>(R.id.btnManagerReports).setOnClickListener { showSection(Section.REPORTS) }
         findViewById<Button>(R.id.btnManagerRefresh).setOnClickListener { loadSection() }
         findViewById<Button>(R.id.btnManagerLogout).setOnClickListener { logout() }
@@ -148,10 +162,14 @@ class ManagerActivity : AppCompatActivity() {
             Section.PEOPLE to R.id.btnManagerPeople,
             Section.ASSETS to R.id.btnManagerAssets,
             Section.TRANSACTIONS to R.id.btnManagerTransactions,
+            Section.STATEMENT to R.id.btnManagerStatement,
             Section.REPORTS to R.id.btnManagerReports
         )
         buttons.forEach { (section, buttonId) ->
             val button = findViewById<Button>(buttonId)
+            if (section == Section.STATEMENT) {
+                button.visibility = if (isSuperAdmin) View.VISIBLE else View.GONE
+            }
             val selected = section == selectedSection
             button.setBackgroundResource(if (selected) R.color.pf_cobalt_soft else R.color.pf_white)
             button.setTextColor(
@@ -170,6 +188,12 @@ class ManagerActivity : AppCompatActivity() {
         val version = ++requestVersion
         content.removeAllViews()
         addMessage("جاري تحميل البيانات...")
+
+        if (section == Section.STATEMENT) {
+            loadAdminStatementSection(version)
+            return
+        }
+
         api.get(pathFor(section)) { result ->
             if (version != requestVersion || section != selectedSection) return@get
             content.removeAllViews()
@@ -184,7 +208,8 @@ class ManagerActivity : AppCompatActivity() {
                 Section.HOME -> renderHome(result.body.optJSONObject("data") ?: JSONObject())
                 Section.PEOPLE -> if (isSuperAdmin) renderCompanies(listFrom(result)) else renderWorkers(listFrom(result))
                 Section.ASSETS -> if (isSuperAdmin) renderStations(listFrom(result)) else renderDevices(listFrom(result))
-                Section.TRANSACTIONS -> renderTransactions(listFrom(result))
+                Section.TRANSACTIONS -> renderTransactions(listFrom(result), result.body.optJSONObject("stats"))
+                Section.STATEMENT -> {}
                 Section.REPORTS -> {
                     val data = result.body.optJSONObject("data") ?: JSONObject()
                     reportTable = createReportTable(data)
@@ -192,6 +217,67 @@ class ManagerActivity : AppCompatActivity() {
                     renderReports(data)
                 }
             }
+        }
+    }
+
+    private fun loadAdminStatementSection(version: Int) {
+        if (!isSuperAdmin) {
+            content.removeAllViews()
+            addMessage("كشف حساب الشركات متاح للمدير العام فقط.")
+            return
+        }
+        if (companiesCache.isEmpty()) {
+            api.get("/super-admin/companies") { compResult ->
+                if (version != requestVersion || selectedSection != Section.STATEMENT) return@get
+                if (!compResult.isSuccess) {
+                    content.removeAllViews()
+                    showError(compResult.message)
+                    addMessage("تعذر تحميل قائمة الشركات.")
+                    return@get
+                }
+                val arr = listFrom(compResult)
+                val parsed = mutableListOf<Pair<Int, String>>()
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val id = obj.optInt("id")
+                    val name = obj.optString("name").ifBlank { "شركة #$id" }
+                    if (id > 0) parsed += (id to name)
+                }
+                companiesCache = parsed
+                if (companiesCache.isEmpty()) {
+                    content.removeAllViews()
+                    addMessage("لا توجد شركات مسجلة حالياً.")
+                    return@get
+                }
+                if (selectedStatementCompanyId == null || companiesCache.none { it.first == selectedStatementCompanyId }) {
+                    selectedStatementCompanyId = companiesCache.first().first
+                }
+                fetchCompanyStatement(version)
+            }
+        } else {
+            if (selectedStatementCompanyId == null) {
+                selectedStatementCompanyId = companiesCache.firstOrNull()?.first
+            }
+            fetchCompanyStatement(version)
+        }
+    }
+
+    private fun fetchCompanyStatement(version: Int) {
+        val companyId = selectedStatementCompanyId ?: return
+        val params = mutableListOf("type=${Uri.encode(statementType)}", "per_page=50")
+        if (statementFrom.isNotBlank()) params += "from=${Uri.encode(statementFrom)}"
+        if (statementTo.isNotBlank()) params += "to=${Uri.encode(statementTo)}"
+        val path = "/super-admin/companies/$companyId/statement?${params.joinToString("&")}"
+        api.get(path) { result ->
+            if (version != requestVersion || selectedSection != Section.STATEMENT) return@get
+            content.removeAllViews()
+            if (!result.isSuccess) {
+                showError(result.message)
+                addMessage("تعذر تحميل كشف الحساب.")
+                return@get
+            }
+            tvAlert.visibility = View.GONE
+            renderAdminStatement(result.body.optJSONObject("data") ?: JSONObject())
         }
     }
 
@@ -302,7 +388,13 @@ class ManagerActivity : AppCompatActivity() {
         Section.HOME -> if (isSuperAdmin) "/super-admin/dashboard" else "/station/dashboard"
         Section.PEOPLE -> if (isSuperAdmin) "/super-admin/companies" else "/station/workers"
         Section.ASSETS -> if (isSuperAdmin) "/super-admin/stations" else "/station/devices"
-        Section.TRANSACTIONS -> if (isSuperAdmin) "/super-admin/transactions?limit=30" else "/station/transactions?limit=30"
+        Section.TRANSACTIONS -> if (isSuperAdmin) {
+            val q = if (txSearchQuery.isNotBlank()) "&search=${Uri.encode(txSearchQuery)}" else ""
+            "/super-admin/transactions?per_page=30$q"
+        } else {
+            "/station/transactions?limit=30"
+        }
+        Section.STATEMENT -> "/super-admin/companies/${selectedStatementCompanyId ?: 0}/statement"
         Section.REPORTS -> if (isSuperAdmin) "/super-admin/reports" else "/station/reports"
     }
 
@@ -385,17 +477,37 @@ class ManagerActivity : AppCompatActivity() {
             addMessage("لا توجد شركات مسجلة.")
             return
         }
+        val cache = mutableListOf<Pair<Int, String>>()
         for (index in 0 until companies.length()) {
             val company = companies.optJSONObject(index) ?: continue
+            val companyId = company.optInt("id")
+            val companyName = company.optString("name").ifBlank { "شركة #$companyId" }
+            if (companyId > 0) cache += (companyId to companyName)
             addCard {
-                addCardTitle(company.optString("name").ifBlank { "شركة" })
+                addCardTitle(companyName)
                 addCardLine("الفوترة: ${billingLabel(company.optString("billing_type"))}")
                 addCardLine("الرصيد: ${formatCurrency(company.optDouble("balance"))}")
                 addCardLine("المركبات: ${company.optInt("vehicle_count")}")
                 addCardLine("السائقون: ${company.optInt("driver_count")}")
                 addCardLine("الحالة: ${statusLabel(company.optString("status"))}")
+                if (companyId > 0) {
+                    val btn = Button(this@ManagerActivity).apply {
+                        text = "كشف حساب"
+                        textSize = 12f
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(ContextCompat.getColor(this@ManagerActivity, R.color.pf_white))
+                        setBackgroundResource(R.drawable.bg_btn_cobalt)
+                        layoutParams = LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(8) }
+                        setOnClickListener {
+                            selectedStatementCompanyId = companyId
+                            showSection(Section.STATEMENT)
+                        }
+                    }
+                    addView(btn)
+                }
             }
         }
+        if (cache.isNotEmpty()) companiesCache = cache
     }
 
     private fun renderDevices(devices: JSONArray) {
@@ -431,7 +543,56 @@ class ManagerActivity : AppCompatActivity() {
         }
     }
 
-    private fun renderTransactions(transactions: JSONArray) {
+    private fun renderTransactions(transactions: JSONArray, stats: JSONObject? = null) {
+        if (isSuperAdmin) {
+            addCard {
+                addCardTitle("بحث في سجل التفويلات")
+                val row = LinearLayout(this@ManagerActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) }
+                }
+                val etSearch = EditText(this@ManagerActivity).apply {
+                    hint = "ابحث بالكود أو اللوحة أو الشركة..."
+                    setText(txSearchQuery)
+                    textSize = 13f
+                    setPadding(dp(10), dp(8), dp(10), dp(8))
+                    setBackgroundResource(R.drawable.bg_input)
+                    layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(8) }
+                }
+                val btnSearch = Button(this@ManagerActivity).apply {
+                    text = "بحث"
+                    textSize = 12f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(ContextCompat.getColor(this@ManagerActivity, R.color.pf_white))
+                    setBackgroundResource(R.drawable.bg_btn_cobalt)
+                    layoutParams = LinearLayout.LayoutParams(dp(72), dp(42))
+                    setOnClickListener {
+                        txSearchQuery = etSearch.text.toString().trim()
+                        loadSection()
+                    }
+                }
+                row.addView(etSearch)
+                row.addView(btnSearch)
+                addView(row)
+            }
+
+            if (stats != null) {
+                addStatsRow(
+                    "عدد العمليات",
+                    stats.optInt("total_count").toString(),
+                    "إجمالي اللترات",
+                    formatLiters(stats.optDouble("total_liters"))
+                )
+                addStatsRow(
+                    "إجمالي المبلغ",
+                    formatCurrency(stats.optDouble("total_amount")),
+                    "عمليات مشبوهة",
+                    stats.optInt("flagged_count").toString()
+                )
+            }
+        }
+
         if (transactions.length() == 0) {
             addMessage("لا توجد عمليات تموين مسجلة.")
             return
@@ -444,23 +605,154 @@ class ManagerActivity : AppCompatActivity() {
             val company = transaction.optString("company_name").ifBlank {
                 transaction.optJSONObject("company")?.optString("name").orEmpty()
             }
+            val station = transaction.optString("station_name").ifBlank {
+                transaction.optJSONObject("station")?.optString("name").orEmpty()
+            }
+            val attendant = transaction.optString("attendant_name").ifBlank {
+                transaction.optJSONObject("attendant")?.optString("full_name").orEmpty()
+            }
             val driver = transaction.optString("driver_name").ifBlank {
                 transaction.optJSONObject("driver")?.optString("name").orEmpty()
             }
             val fuel = transaction.optString("fuel_type_name").ifBlank {
                 transaction.optJSONObject("fuel_type")?.optString("name").orEmpty()
             }
+            val odometerUrl = transaction.optString("odometer_image_url").trim()
+            val status = transaction.optString("status", "completed")
+            val isFlagged = transaction.optBoolean("is_flagged", false)
             addCard {
                 addCardTitle(transaction.optString("transaction_code").ifBlank { "عملية تموين" })
                 addCardLine("التاريخ: ${formatDate(transaction.optString("created_at"))}")
                 addCardLine("المركبة: ${plate.ifBlank { "غير متاح" }}")
                 addCardLine("الشركة: ${company.ifBlank { "غير متاح" }}")
+                if (station.isNotBlank()) addCardLine("المحطة: $station")
+                if (attendant.isNotBlank()) addCardLine("العامل: $attendant")
                 addCardLine("السائق: ${driver.ifBlank { "غير متاح" }}")
                 addCardLine("الوقود: ${fuel.ifBlank { "غير متاح" }}")
                 addCardLine(
                     "الكمية: ${formatLiters(transaction.optDouble("liters"))} • " +
                         "الإجمالي: ${formatCurrency(transaction.optDouble("total_amount"))}"
                 )
+                addCardLine("الحالة: ${if (status == "reversed") "معكوسة" else "مكتملة"}${if (isFlagged) " ⚠️ مشبوهة" else ""}")
+                if (odometerUrl.isNotBlank() && odometerUrl != "null") {
+                    val photoBtn = Button(this@ManagerActivity).apply {
+                        text = "📷 عرض صورة العداد"
+                        textSize = 12f
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(ContextCompat.getColor(this@ManagerActivity, R.color.pf_cobalt))
+                        setBackgroundResource(R.drawable.bg_btn_muted)
+                        layoutParams = LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(8) }
+                        setOnClickListener {
+                            ImageDialogHelper.showOdometerImageDialog(this@ManagerActivity, odometerUrl)
+                        }
+                    }
+                    addView(photoBtn)
+                }
+            }
+        }
+    }
+
+    private fun renderAdminStatement(data: JSONObject) {
+        addCard {
+            addCardTitle("فلترة كشف الحساب")
+
+            val companyNames = companiesCache.map { it.second }
+            val currentIdx = companiesCache.indexOfFirst { it.first == selectedStatementCompanyId }.coerceAtLeast(0)
+            val spinnerCompany = Spinner(this@ManagerActivity).apply {
+                adapter = ArrayAdapter(this@ManagerActivity, android.R.layout.simple_spinner_dropdown_item, companyNames)
+                setSelection(currentIdx)
+                setBackgroundResource(R.drawable.bg_input)
+                layoutParams = LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) }
+            }
+            addView(spinnerCompany)
+
+            val types = listOf("all" to "كل الحركات", "credit" to "إيداعات فقط", "debit" to "خصومات فقط")
+            val spinnerType = Spinner(this@ManagerActivity).apply {
+                adapter = ArrayAdapter(this@ManagerActivity, android.R.layout.simple_spinner_dropdown_item, types.map { it.second })
+                setSelection(types.indexOfFirst { it.first == statementType }.coerceAtLeast(0))
+                setBackgroundResource(R.drawable.bg_input)
+                layoutParams = LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) }
+            }
+            addView(spinnerType)
+
+            val dateRow = LinearLayout(this@ManagerActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+            }
+            val etFrom = EditText(this@ManagerActivity).apply {
+                hint = "من (YYYY-MM-DD)"
+                setText(statementFrom)
+                inputType = InputType.TYPE_CLASS_TEXT
+                textSize = 12f
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                setBackgroundResource(R.drawable.bg_input)
+                layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(6) }
+            }
+            val etTo = EditText(this@ManagerActivity).apply {
+                hint = "إلى (YYYY-MM-DD)"
+                setText(statementTo)
+                inputType = InputType.TYPE_CLASS_TEXT
+                textSize = 12f
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                setBackgroundResource(R.drawable.bg_input)
+                layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f)
+            }
+            dateRow.addView(etFrom)
+            dateRow.addView(etTo)
+            addView(dateRow)
+
+            val btnApply = Button(this@ManagerActivity).apply {
+                text = "عرض كشف الحساب"
+                textSize = 12f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(this@ManagerActivity, R.color.pf_white))
+                setBackgroundResource(R.drawable.bg_btn_cobalt)
+                layoutParams = LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10) }
+                setOnClickListener {
+                    selectedStatementCompanyId = companiesCache.getOrNull(spinnerCompany.selectedItemPosition)?.first
+                    statementType = types.getOrNull(spinnerType.selectedItemPosition)?.first ?: "all"
+                    statementFrom = etFrom.text.toString().trim()
+                    statementTo = etTo.text.toString().trim()
+                    loadSection()
+                }
+            }
+            addView(btnApply)
+        }
+
+        val summary = data.optJSONObject("summary") ?: JSONObject()
+        addStatsRow(
+            "الرصيد الافتتاحي",
+            formatCurrency(summary.optDouble("opening_balance")),
+            "الرصيد الختامي",
+            formatCurrency(summary.optDouble("closing_balance"))
+        )
+        addStatsRow(
+            "إجمالي الإيداعات",
+            formatCurrency(summary.optDouble("total_credits")),
+            "إجمالي الخصومات",
+            formatCurrency(summary.optDouble("total_debits"))
+        )
+
+        val entries = data.optJSONArray("entries") ?: JSONArray()
+        if (entries.length() == 0) {
+            addMessage("لا توجد حركات مالية مطابقة للفلاتر.")
+            return
+        }
+        for (i in 0 until entries.length()) {
+            val e = entries.optJSONObject(i) ?: continue
+            val isCredit = e.optString("entry_type") == "credit"
+            val sign = if (isCredit) "+" else "-"
+            val plate = e.optString("plate_number").trim()
+            val txCode = e.optString("transaction_code").trim()
+            addCard {
+                addCardTitle("${e.optString("entry_label")} • $sign${formatCurrency(e.optDouble("amount"))}")
+                addCardLine("التاريخ: ${e.optString("created_at").ifBlank { "—" }}")
+                addCardLine("المصدر: ${e.optString("source_label").ifBlank { "—" }}")
+                addCardLine("الرصيد بعد: ${formatCurrency(e.optDouble("balance_after"))}")
+                if (plate.isNotBlank() && plate != "null") addCardLine("المركبة: $plate")
+                if (txCode.isNotBlank() && txCode != "null") addCardLine("المرجع: $txCode")
+                val desc = e.optString("description").trim()
+                if (desc.isNotBlank() && desc != "null") addCardLine("البيان: $desc")
             }
         }
     }
