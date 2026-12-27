@@ -74,14 +74,18 @@ async function initWorkerApp() {
 }
 
 async function waFetch(url, options = {}) {
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
+  const headers = {
+    Accept: 'application/json',
+    Authorization: `Bearer ${waState.token}`,
+    ...(options.headers || {}),
+  };
+  if (!isFormData && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
   const res = await fetch(url, {
     ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-      Authorization: `Bearer ${waState.token}`,
-      ...(options.headers || {}),
-    },
+    headers,
   });
 
   if (res.status === 401) {
@@ -700,6 +704,41 @@ function waClearPin() {
   document.getElementById('wa-input-pin').value = '';
 }
 
+function waPreviewOdometerPhoto(event) {
+  const file = event.target?.files?.[0];
+  const preview = document.getElementById('wa-odometer-preview');
+  const clearBtn = document.getElementById('wa-odometer-clear');
+  const label = document.getElementById('wa-odometer-label');
+  if (!file) {
+    waClearOdometerPhoto();
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    if (preview) {
+      preview.src = reader.result;
+      preview.classList.remove('hidden');
+    }
+    clearBtn?.classList.remove('hidden');
+    if (label) label.textContent = file.name || 'تم اختيار الصورة';
+  };
+  reader.readAsDataURL(file);
+}
+
+function waClearOdometerPhoto() {
+  const input = document.getElementById('wa-odometer-photo');
+  const preview = document.getElementById('wa-odometer-preview');
+  const clearBtn = document.getElementById('wa-odometer-clear');
+  const label = document.getElementById('wa-odometer-label');
+  if (input) input.value = '';
+  if (preview) {
+    preview.src = '';
+    preview.classList.add('hidden');
+  }
+  clearBtn?.classList.add('hidden');
+  if (label) label.textContent = 'التقاط أو اختيار صورة العداد';
+}
+
 async function submitWorkerConfirm() {
   if (!waState.verified) return;
   hideWorkerAlert();
@@ -707,6 +746,7 @@ async function submitWorkerConfirm() {
   const liters = parseFloat(document.getElementById('wa-input-liters').value);
   const driverId = document.getElementById('wa-select-driver').value;
   const driverPin = waState.pin;
+  const odometerFile = document.getElementById('wa-odometer-photo')?.files?.[0] || null;
 
   if (!liters || liters < 0.5) {
     showWorkerAlert('يرجى إدخال كمية لترات صحيحة (0.5 لتر على الأقل)');
@@ -722,6 +762,10 @@ async function submitWorkerConfirm() {
   }
   if (!driverPin || driverPin.length < 4) {
     showWorkerAlert('يرجى إدخال كود PIN السائق (4 إلى 6 أرقام)');
+    return;
+  }
+  if (!odometerFile) {
+    showWorkerAlert('يرجى التقاط أو إرفاق صورة للعداد قبل تأكيد العملية');
     return;
   }
 
@@ -757,17 +801,23 @@ async function submitWorkerConfirm() {
   let res;
   try {
     waState.pendingConfirmation = getPendingWorkerConfirmation(fingerprint);
+    const formData = new FormData();
+    formData.append('idempotency_key', waState.pendingConfirmation.key);
+    formData.append('vehicle_id', String(confirmation.vehicle_id));
+    formData.append('fuel_type_id', String(confirmation.fuel_type_id));
+    formData.append('liters', String(confirmation.liters));
+    formData.append('driver_id', String(confirmation.driver_id));
+    formData.append('verification_method', String(confirmation.verification_method));
+    formData.append('driver_pin', String(driverPin));
+    formData.append('gps_lat', String(gps.lat));
+    formData.append('gps_lng', String(gps.lng));
+    formData.append('gps_captured_at', String(gps.capturedAt));
+    formData.append('device_id', waState.shift?.device?.device_code || 'WORKER-MOBILE-APP');
+    formData.append('odometer_image', odometerFile);
+
     res = await waFetch(`${API_BASE}/fueling/confirm`, {
       method: 'POST',
-      body: JSON.stringify({
-        idempotency_key: waState.pendingConfirmation.key,
-        ...confirmation,
-        driver_pin: driverPin,
-        gps_lat: gps.lat,
-        gps_lng: gps.lng,
-        gps_captured_at: gps.capturedAt,
-        device_id: waState.shift?.device?.device_code || 'WORKER-MOBILE-APP',
-      }),
+      body: formData,
     });
   } catch {
     showWorkerAlert('تعذر الاتصال بالخادم؛ أعد المحاولة دون بدء عملية جديدة');
@@ -785,6 +835,7 @@ async function submitWorkerConfirm() {
   waState.pendingConfirmation = null;
   sessionStorage.removeItem('petrofleet_worker_confirmation_fingerprint');
   sessionStorage.removeItem('petrofleet_worker_confirmation_key');
+  waClearOdometerPhoto();
   showReceiptModal(res.transaction);
   refreshShiftSummary();
 }

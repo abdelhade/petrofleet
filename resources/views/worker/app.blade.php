@@ -359,6 +359,20 @@
           </div>
         </div>
 
+        <!-- Odometer Photo -->
+        <div class="bg-neutral-50 border border-neutral-200 rounded-2xl p-3 space-y-2">
+          <div class="flex items-center justify-between">
+            <label for="wa-odometer-photo" class="text-[11px] font-bold text-neutral-700">صورة عداد السيارة (مطلوب)</label>
+            <button type="button" id="wa-odometer-clear" onclick="waClearOdometerPhoto()" class="hidden text-[11px] font-bold text-red-600 hover:text-red-700">حذف الصورة</button>
+          </div>
+          <label for="wa-odometer-photo" class="flex items-center justify-center gap-2 w-full bg-white border-2 border-dashed border-[#0047AB]/40 hover:border-[#0047AB] rounded-xl py-3 px-3 text-xs font-bold text-[#0047AB] cursor-pointer transition">
+            <i class="fa-solid fa-camera text-sm" aria-hidden="true"></i>
+            <span id="wa-odometer-label">التقاط أو اختيار صورة العداد</span>
+          </label>
+          <input type="file" id="wa-odometer-photo" accept="image/*" capture="environment" class="hidden" onchange="waPreviewOdometerPhoto(event)">
+          <img id="wa-odometer-preview" src="" alt="معاينة صورة العداد" class="hidden w-full max-h-40 object-cover rounded-xl border border-neutral-200">
+        </div>
+
         <button type="button" onclick="submitWorkerConfirm()" id="wa-btn-confirm"
           class="w-full bg-neutral-900 hover:bg-[#0047AB] text-white font-black py-3.5 rounded-xl text-sm flex items-center justify-center gap-2 transition">
           <i data-lucide="check-check" class="w-4 h-4 text-amber-400"></i>

@@ -7,7 +7,6 @@
   <title>PETROFLEET | لوحة التشغيل</title>
   @vite('resources/css/app.css')
   @vite('resources/js/app.js')
-  <script src="https://unpkg.com/lucide@latest"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <link rel="stylesheet" href="/style.css">
 </head>
@@ -20,7 +19,7 @@
       <!-- Brand -->
       <a href="/" class="flex items-center gap-2.5">
         <div class="w-9 h-9 rounded-xl bg-neutral-900 text-white flex items-center justify-center">
-          <i data-lucide="fuel" class="w-4 h-4"></i>
+          <i class="fa-solid fa-gas-pump text-sm" aria-hidden="true"></i>
         </div>
         <div class="leading-none">
           <span class="font-black text-base text-neutral-900 block">PETROFLEET</span>
@@ -29,32 +28,25 @@
       </a>
 
       <!-- Minimal Actions -->
-      <div class="flex items-center gap-1.5">
+      <div class="flex items-center gap-2">
         @if(auth()->user()?->hasRole('super_admin'))
           <a href="/admin" aria-label="إدارة النظام" title="إدارة النظام"
             class="inline-flex items-center gap-2 rounded-xl bg-[#0047AB] px-3 py-2 text-white hover:bg-blue-800 transition">
-            <i data-lucide="settings-2" class="w-4 h-4"></i>
+            <i class="fa-solid fa-sliders text-xs" aria-hidden="true"></i>
             <span class="hidden sm:inline text-xs font-bold">إدارة النظام</span>
           </a>
         @endif
-        <a href="/presentation.html" target="_blank" title="العرض التقديمي"
-          class="p-2 rounded-xl bg-white hover:bg-neutral-100 text-neutral-700 border border-neutral-200 transition hidden sm:flex">
-          <i data-lucide="presentation" class="w-4 h-4 text-[#0047AB]"></i>
-        </a>
-        <a href="/docs.html" target="_blank" title="التوثيق"
-          class="p-2 rounded-xl bg-white hover:bg-neutral-100 text-neutral-700 border border-neutral-200 transition hidden sm:flex">
-          <i data-lucide="book-open" class="w-4 h-4 text-neutral-800"></i>
-        </a>
-        <button onclick="toggleNotificationDrawer()" title="الإشعارات"
-          class="p-2 rounded-xl bg-white hover:bg-neutral-100 text-neutral-700 relative border border-neutral-200 transition">
-          <i data-lucide="bell" class="w-4 h-4"></i>
+        <button onclick="toggleNotificationDrawer()" title="الإشعارات" aria-label="الإشعارات"
+          class="w-9 h-9 rounded-xl bg-white hover:bg-neutral-100 text-neutral-700 relative border border-neutral-200 flex items-center justify-center transition">
+          <i class="fa-solid fa-bell text-sm" aria-hidden="true"></i>
           <span id="notification-badge" class="hidden absolute -top-1 -right-1 w-4 h-4 bg-amber-600 text-white rounded-full text-[10px] flex items-center justify-center font-bold">0</span>
         </button>
         <form method="POST" action="/logout" onsubmit="handleLogout(event)">
           @csrf
-          <button type="submit" title="تسجيل الخروج"
-          class="p-2 rounded-xl bg-neutral-100 hover:bg-red-50 text-neutral-700 hover:text-red-700 border border-neutral-200 transition">
-          <i data-lucide="log-out" class="w-4 h-4"></i>
+          <button type="submit" title="تسجيل الخروج" aria-label="تسجيل الخروج"
+            class="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-neutral-100 hover:bg-red-50 text-neutral-700 hover:text-red-700 border border-neutral-200 text-xs font-bold transition">
+            <i class="fa-solid fa-right-from-bracket text-sm" aria-hidden="true"></i>
+            <span class="hidden sm:inline">خروج</span>
           </button>
         </form>
       </div>
@@ -66,7 +58,7 @@
   <div id="notification-drawer" class="fixed top-20 left-4 z-50 w-80 max-w-[90vw] bg-white border border-neutral-200 rounded-2xl shadow-xl p-4 hidden flex-col gap-2">
     <div class="flex items-center justify-between pb-2 border-b border-neutral-200">
       <h3 class="font-bold text-xs text-neutral-900">الإشعارات اللحظية</h3>
-      <button onclick="toggleNotificationDrawer()" class="text-neutral-400 hover:text-neutral-900"><i data-lucide="x" class="w-4 h-4"></i></button>
+      <button onclick="toggleNotificationDrawer()" class="text-neutral-400 hover:text-neutral-900" aria-label="إغلاق"><i class="fa-solid fa-xmark text-sm"></i></button>
     </div>
     <div id="notification-list" class="max-h-72 overflow-y-auto flex flex-col gap-2 pt-1 text-xs">
       <div class="text-neutral-400 text-center py-4">لا توجد إشعارات جديدة</div>
@@ -77,7 +69,7 @@
   <main class="dashboard-content flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-5">
 
     <!-- COMPACT CONTEXT BAR -->
-    <div id="user-context-banner" class="bg-neutral-900 text-white px-5 py-3.5 rounded-2xl flex flex-wrap items-center justify-between gap-4">
+    <div id="user-context-banner" class="bg-neutral-900 text-white px-5 py-4 rounded-2xl border border-neutral-800 shadow-xs flex flex-wrap items-center justify-between gap-4">
       <div class="flex items-center gap-3">
         <div id="user-avatar" class="w-10 h-10 rounded-xl bg-[#0047AB] text-white flex items-center justify-center text-sm font-black">SA</div>
         <div>
@@ -94,7 +86,7 @@
           <div id="header-balance-title" class="text-[10px] text-neutral-500 font-bold">مبيعات اليوم</div>
           <div id="header-balance-value" class="text-sm font-black text-[#0047AB]">0.00 ج.م</div>
         </div>
-        <i data-lucide="coins" class="w-4 h-4 text-amber-600"></i>
+        <i class="fa-solid fa-coins text-sm text-amber-600" aria-hidden="true"></i>
       </div>
     </div>
 
@@ -401,168 +393,218 @@
     <!-- VIEW 2: COMPANY ADMIN -->
     <div id="view-company-admin" class="space-y-5 view-section hidden">
       
-      <div class="dashboard-kpis grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div class="bg-white border border-neutral-200 rounded-2xl p-4">
-          <span class="text-[11px] font-bold text-neutral-500">الرصيد المتاح</span>
-          <div id="ca-balance-display" class="text-2xl font-black text-[#0047AB] mt-1">0.00 ج.م</div>
-          <div id="ca-billing-badge" class="text-[11px] text-neutral-400 mt-1">الحساب</div>
-        </div>
-
-        <div class="bg-white border border-neutral-200 rounded-2xl p-4">
-          <span class="text-[11px] font-bold text-neutral-500">استهلاك الشهر</span>
-          <div id="ca-month-liters" class="text-2xl font-black text-neutral-900 mt-1">0.00 L</div>
-          <div id="ca-month-cost" class="text-[11px] text-amber-700 font-bold mt-1">0.00 ج.م</div>
-        </div>
-
-        <div class="bg-white border border-neutral-200 rounded-2xl p-4">
-          <span class="text-[11px] font-bold text-neutral-500">السيارات</span>
-          <div id="ca-vehicles-count" class="text-2xl font-black text-neutral-900 mt-1">0</div>
-          <div id="ca-nfc-active-count" class="text-[11px] text-[#0047AB] font-bold mt-1">0 NFC</div>
-        </div>
-
-        <div class="bg-white border border-neutral-200 rounded-2xl p-4">
-          <span class="text-[11px] font-bold text-neutral-500">السائقون</span>
-          <div id="ca-drivers-count" class="text-2xl font-black text-neutral-900 mt-1">0</div>
-          <div class="text-[11px] text-neutral-400 mt-1">PIN مشفر</div>
-        </div>
-      </div>
-
-      <!-- Company Tabs -->
-      <div class="border-b border-neutral-200 flex gap-2 overflow-x-auto bg-white px-4 pt-1.5 rounded-t-2xl border-x border-t">
-        <button onclick="switchCompanyTab('vehicles')" id="company-tab-vehicles" class="company-tab-btn px-4 py-2.5 text-xs font-bold border-b-2 border-[#0047AB] text-[#0047AB] whitespace-nowrap">السيارات والـ NFC</button>
-        <button onclick="switchCompanyTab('drivers')" id="company-tab-drivers" class="company-tab-btn px-4 py-2.5 text-xs font-bold border-b-2 border-transparent text-neutral-500 hover:text-neutral-900 whitespace-nowrap">السائقين</button>
-        <button onclick="switchCompanyTab('transactions')" id="company-tab-transactions" class="company-tab-btn px-4 py-2.5 text-xs font-bold border-b-2 border-transparent text-neutral-500 hover:text-neutral-900 whitespace-nowrap">سجل التموين</button>
-        <button onclick="switchCompanyTab('ledger')" id="company-tab-ledger" class="company-tab-btn px-4 py-2.5 text-xs font-bold border-b-2 border-transparent text-neutral-500 hover:text-neutral-900 whitespace-nowrap">كشف الحساب</button>
-      </div>
-
-      <!-- TAB: VEHICLES -->
-      <div id="company-content-vehicles" class="company-tab-content space-y-3">
-        <div class="flex items-center justify-between">
-          <h3 class="font-bold text-sm text-neutral-900">أسطول السيارات</h3>
-          <div class="flex gap-2">
-            <button onclick="openModal('modal-bulk-import')" class="bg-neutral-900 text-white font-bold px-3 py-2 rounded-xl text-xs flex items-center gap-1.5">
-              <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 text-amber-400"></i>
-              استيراد Excel
-            </button>
-            <button onclick="openModal('modal-add-vehicle')" class="bg-[#0047AB] text-white font-bold px-3 py-2 rounded-xl text-xs flex items-center gap-1.5">
-              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-              سيارة جديدة
-            </button>
+      <!-- 4 KPI Cards -->
+      <div class="dashboard-kpis grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div class="bg-white border border-neutral-200 rounded-2xl p-4 sm:p-5 shadow-xs hover:border-blue-200 transition flex items-start justify-between gap-3">
+          <div>
+            <span class="text-[11px] font-bold text-neutral-500">الرصيد المتاح</span>
+            <div id="ca-balance-display" class="text-2xl font-black text-[#0047AB] mt-1.5 tracking-tight">0.00 ج.م</div>
+            <div id="ca-billing-badge" class="text-[11px] text-neutral-500 mt-1.5 font-medium">الحساب</div>
+          </div>
+          <div class="w-10 h-10 rounded-xl bg-blue-50 text-[#0047AB] border border-blue-100 flex items-center justify-center shrink-0">
+            <i class="fa-solid fa-wallet text-sm" aria-hidden="true"></i>
           </div>
         </div>
 
-        <div class="bg-white border border-neutral-200 rounded-2xl overflow-hidden">
-          <div class="overflow-x-auto">
-            <table class="w-full text-right text-xs">
-              <thead class="bg-neutral-900 text-white font-bold">
-                <tr>
-                  <th class="p-3">اللوحة</th>
-                  <th class="p-3">الطراز</th>
-                  <th class="p-3">الوقود</th>
-                  <th class="p-3">NFC</th>
-                  <th class="p-3">QR</th>
-                  <th class="p-3">حد العملية</th>
-                  <th class="p-3">يومي</th>
-                  <th class="p-3">شهري</th>
-                  <th class="p-3">المستهلك</th>
-                  <th class="p-3 text-center">إجراء</th>
-                </tr>
-              </thead>
-              <tbody id="ca-vehicles-table-body" class="divide-y divide-neutral-200 text-neutral-700"></tbody>
-            </table>
+        <div class="bg-white border border-neutral-200 rounded-2xl p-4 sm:p-5 shadow-xs hover:border-amber-200 transition flex items-start justify-between gap-3">
+          <div>
+            <span class="text-[11px] font-bold text-neutral-500">استهلاك الشهر</span>
+            <div id="ca-month-liters" class="text-2xl font-black text-neutral-900 mt-1.5 tracking-tight">0.0 لتر</div>
+            <div id="ca-month-cost" class="text-[11px] text-amber-700 font-bold mt-1.5">0.00 ج.م</div>
+          </div>
+          <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 border border-amber-100 flex items-center justify-center shrink-0">
+            <i class="fa-solid fa-gas-pump text-sm" aria-hidden="true"></i>
+          </div>
+        </div>
+
+        <div class="bg-white border border-neutral-200 rounded-2xl p-4 sm:p-5 shadow-xs hover:border-neutral-300 transition flex items-start justify-between gap-3">
+          <div>
+            <span class="text-[11px] font-bold text-neutral-500">السيارات</span>
+            <div id="ca-vehicles-count" class="text-2xl font-black text-neutral-900 mt-1.5 tracking-tight">0</div>
+            <div id="ca-nfc-active-count" class="text-[11px] text-[#0047AB] font-bold mt-1.5">0 شريحة NFC</div>
+          </div>
+          <div class="w-10 h-10 rounded-xl bg-neutral-100 text-neutral-800 border border-neutral-200 flex items-center justify-center shrink-0">
+            <i class="fa-solid fa-car text-sm" aria-hidden="true"></i>
+          </div>
+        </div>
+
+        <div class="bg-white border border-neutral-200 rounded-2xl p-4 sm:p-5 shadow-xs hover:border-neutral-300 transition flex items-start justify-between gap-3">
+          <div>
+            <span class="text-[11px] font-bold text-neutral-500">السائقون</span>
+            <div id="ca-drivers-count" class="text-2xl font-black text-neutral-900 mt-1.5 tracking-tight">0</div>
+            <div class="text-[11px] text-neutral-500 mt-1.5 font-medium">كود PIN مشفر</div>
+          </div>
+          <div class="w-10 h-10 rounded-xl bg-neutral-100 text-neutral-800 border border-neutral-200 flex items-center justify-center shrink-0">
+            <i class="fa-solid fa-id-card text-sm" aria-hidden="true"></i>
           </div>
         </div>
       </div>
 
-      <!-- TAB: DRIVERS -->
-      <div id="company-content-drivers" class="company-tab-content space-y-3 hidden">
-        <div class="flex items-center justify-between">
-          <h3 class="font-bold text-sm text-neutral-900">السائقون وأكواد الـ PIN</h3>
-          <button onclick="openAddDriverModal()" class="bg-[#0047AB] text-white font-bold px-3 py-2 rounded-xl text-xs flex items-center gap-1.5">
-            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-            سائق جديد
+      <!-- Unified Workspace Card -->
+      <div class="bg-white border border-neutral-200 rounded-2xl shadow-xs overflow-hidden">
+        <!-- Segmented Pill Tabs -->
+        <div class="bg-neutral-50/80 border-b border-neutral-200 px-4 py-3 flex items-center gap-2 overflow-x-auto">
+          <button onclick="switchCompanyTab('vehicles')" id="company-tab-vehicles" class="company-tab-btn inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold bg-[#0047AB] text-white shadow-xs whitespace-nowrap transition">
+            <i class="fa-solid fa-car text-[11px]" aria-hidden="true"></i>
+            السيارات والـ NFC
+          </button>
+          <button onclick="switchCompanyTab('drivers')" id="company-tab-drivers" class="company-tab-btn inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold text-neutral-600 hover:bg-neutral-200/60 hover:text-neutral-900 whitespace-nowrap transition">
+            <i class="fa-solid fa-users text-[11px]" aria-hidden="true"></i>
+            السائقون
+          </button>
+          <button onclick="switchCompanyTab('transactions')" id="company-tab-transactions" class="company-tab-btn inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold text-neutral-600 hover:bg-neutral-200/60 hover:text-neutral-900 whitespace-nowrap transition">
+            <i class="fa-solid fa-receipt text-[11px]" aria-hidden="true"></i>
+            سجل التموين
+          </button>
+          <button onclick="switchCompanyTab('ledger')" id="company-tab-ledger" class="company-tab-btn inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold text-neutral-600 hover:bg-neutral-200/60 hover:text-neutral-900 whitespace-nowrap transition">
+            <i class="fa-solid fa-file-invoice-dollar text-[11px]" aria-hidden="true"></i>
+            كشف الحساب
           </button>
         </div>
 
-        <div class="bg-white border border-neutral-200 rounded-2xl overflow-hidden">
-          <div class="overflow-x-auto">
-            <table class="w-full text-right text-xs">
-              <thead class="bg-neutral-900 text-white font-bold">
-                <tr>
-                  <th class="p-3">الاسم</th>
-                  <th class="p-3">الهاتف</th>
-                  <th class="p-3">الرقم القومي</th>
-                  <th class="p-3">الحالة</th>
-                  <th class="p-3">الصلاحية</th>
-                  <th class="p-3">الرحلات</th>
-                  <th class="p-3 text-center">إجراء</th>
-                </tr>
-              </thead>
-              <tbody id="ca-drivers-table-body" class="divide-y divide-neutral-200 text-neutral-700"></tbody>
-            </table>
+        <div class="p-4 sm:p-5">
+          <!-- TAB: VEHICLES -->
+          <div id="company-content-vehicles" class="company-tab-content space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 class="font-bold text-sm text-neutral-900">أسطول السيارات</h3>
+                <p class="text-[11px] text-neutral-500 mt-0.5">إدارة المركبات، حدود الاستهلاك، وشرائح NFC / QR</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button onclick="openModal('modal-bulk-import')" class="bg-neutral-900 hover:bg-neutral-800 text-white font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-1.5 transition">
+                  <i class="fa-solid fa-file-excel text-xs text-amber-400" aria-hidden="true"></i>
+                  استيراد Excel
+                </button>
+                <button onclick="openModal('modal-add-vehicle')" class="bg-[#0047AB] hover:bg-blue-800 text-white font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-1.5 transition">
+                  <i class="fa-solid fa-plus text-xs" aria-hidden="true"></i>
+                  سيارة جديدة
+                </button>
+              </div>
+            </div>
+
+            <div class="border border-neutral-200 rounded-xl overflow-hidden">
+              <div class="overflow-x-auto">
+                <table class="w-full text-right text-xs">
+                  <thead class="bg-neutral-900 text-white font-bold">
+                    <tr>
+                      <th class="p-3">اللوحة</th>
+                      <th class="p-3">الطراز</th>
+                      <th class="p-3">الوقود</th>
+                      <th class="p-3">NFC</th>
+                      <th class="p-3 text-center">QR</th>
+                      <th class="p-3">حد العملية</th>
+                      <th class="p-3">يومي</th>
+                      <th class="p-3">شهري</th>
+                      <th class="p-3">المستهلك</th>
+                      <th class="p-3 text-center">إجراء</th>
+                    </tr>
+                  </thead>
+                  <tbody id="ca-vehicles-table-body" class="divide-y divide-neutral-200 text-neutral-700 bg-white"></tbody>
+                </table>
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
 
-      <!-- TAB: COMPANY TRANSACTIONS -->
-      <div id="company-content-transactions" class="company-tab-content space-y-3 hidden">
-        <div class="flex items-center justify-between">
-          <h3 class="font-bold text-sm text-neutral-900">سجل التموين</h3>
-          <button onclick="exportCompanyTransactionsExcel()" class="bg-neutral-900 text-white font-bold px-3 py-1.5 rounded-xl text-xs flex items-center gap-1.5">
-            <i data-lucide="download" class="w-3.5 h-3.5 text-amber-400"></i>
-            تصدير Excel
-          </button>
-        </div>
+          <!-- TAB: DRIVERS -->
+          <div id="company-content-drivers" class="company-tab-content space-y-4 hidden">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 class="font-bold text-sm text-neutral-900">السائقون وأكواد الـ PIN</h3>
+                <p class="text-[11px] text-neutral-500 mt-0.5">تحديد صلاحيات المركبات وإدارة أكواد التحقق للسائقين</p>
+              </div>
+              <button onclick="openAddDriverModal()" class="bg-[#0047AB] hover:bg-blue-800 text-white font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-1.5 transition">
+                <i class="fa-solid fa-plus text-xs" aria-hidden="true"></i>
+                سائق جديد
+              </button>
+            </div>
 
-        <div class="bg-white border border-neutral-200 rounded-2xl overflow-hidden">
-          <div class="overflow-x-auto">
-            <table class="w-full text-right text-xs">
-              <thead class="bg-neutral-900 text-white font-bold">
-                <tr>
-                  <th class="p-3">الكود</th>
-                  <th class="p-3">التاريخ</th>
-                  <th class="p-3">المحطة</th>
-                  <th class="p-3">السيارة</th>
-                  <th class="p-3">السائق</th>
-                  <th class="p-3">الوقود</th>
-                  <th class="p-3">اللترات</th>
-                  <th class="p-3">السعر</th>
-                  <th class="p-3">الإجمالي</th>
-                  <th class="p-3 text-center">إجراء</th>
-                </tr>
-              </thead>
-              <tbody id="ca-transactions-table-body" class="divide-y divide-neutral-200 text-neutral-700"></tbody>
-            </table>
+            <div class="border border-neutral-200 rounded-xl overflow-hidden">
+              <div class="overflow-x-auto">
+                <table class="w-full text-right text-xs">
+                  <thead class="bg-neutral-900 text-white font-bold">
+                    <tr>
+                      <th class="p-3">الاسم</th>
+                      <th class="p-3">الهاتف</th>
+                      <th class="p-3">الرقم القومي</th>
+                      <th class="p-3">الحالة</th>
+                      <th class="p-3">الصلاحية</th>
+                      <th class="p-3">الرحلات</th>
+                      <th class="p-3 text-center">إجراء</th>
+                    </tr>
+                  </thead>
+                  <tbody id="ca-drivers-table-body" class="divide-y divide-neutral-200 text-neutral-700 bg-white"></tbody>
+                </table>
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
 
-      <!-- TAB: COMPANY LEDGER -->
-      <div id="company-content-ledger" class="company-tab-content space-y-3 hidden">
-        <div class="flex items-center justify-between">
-          <h3 class="font-bold text-sm text-neutral-900">كشف الحساب المالي</h3>
-          <button onclick="window.print()" class="bg-neutral-900 text-white font-bold px-3 py-1.5 rounded-xl text-xs flex items-center gap-1.5">
-            <i data-lucide="printer" class="w-3.5 h-3.5 text-amber-400"></i>
-            طباعة
-          </button>
-        </div>
+          <!-- TAB: COMPANY TRANSACTIONS -->
+          <div id="company-content-transactions" class="company-tab-content space-y-4 hidden">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 class="font-bold text-sm text-neutral-900">سجل التموين</h3>
+                <p class="text-[11px] text-neutral-500 mt-0.5">متابعة عمليات التموين اللحظية بالمحطات</p>
+              </div>
+              <button onclick="exportCompanyTransactionsExcel()" class="bg-neutral-900 hover:bg-neutral-800 text-white font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-1.5 transition">
+                <i class="fa-solid fa-download text-xs text-amber-400" aria-hidden="true"></i>
+                تصدير Excel
+              </button>
+            </div>
 
-        <div class="bg-white border border-neutral-200 rounded-2xl overflow-hidden">
-          <div class="overflow-x-auto">
-            <table class="w-full text-right text-xs">
-              <thead class="bg-neutral-900 text-white font-bold">
-                <tr>
-                  <th class="p-3">التاريخ</th>
-                  <th class="p-3">النوع</th>
-                  <th class="p-3">المبلغ</th>
-                  <th class="p-3">الرصيد بعد</th>
-                  <th class="p-3">البيان</th>
-                  <th class="p-3">المرجع</th>
-                  <th class="p-3 text-center">إجراء</th>
-                </tr>
-              </thead>
-              <tbody id="ca-ledger-table-body" class="divide-y divide-neutral-200 text-neutral-700"></tbody>
-            </table>
+            <div class="border border-neutral-200 rounded-xl overflow-hidden">
+              <div class="overflow-x-auto">
+                <table class="w-full text-right text-xs">
+                  <thead class="bg-neutral-900 text-white font-bold">
+                    <tr>
+                      <th class="p-3">الكود</th>
+                      <th class="p-3">التاريخ</th>
+                      <th class="p-3">المحطة</th>
+                      <th class="p-3">السيارة</th>
+                      <th class="p-3">السائق</th>
+                      <th class="p-3">الوقود</th>
+                      <th class="p-3">اللترات</th>
+                      <th class="p-3">السعر</th>
+                      <th class="p-3">الإجمالي</th>
+                      <th class="p-3 text-center">إجراء</th>
+                    </tr>
+                  </thead>
+                  <tbody id="ca-transactions-table-body" class="divide-y divide-neutral-200 text-neutral-700 bg-white"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB: COMPANY LEDGER -->
+          <div id="company-content-ledger" class="company-tab-content space-y-4 hidden">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 class="font-bold text-sm text-neutral-900">كشف الحساب المالي</h3>
+                <p class="text-[11px] text-neutral-500 mt-0.5">حركة الإيداعات والخصومات والرصيد التراكمي</p>
+              </div>
+              <button onclick="window.print()" class="bg-neutral-900 hover:bg-neutral-800 text-white font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-1.5 transition">
+                <i class="fa-solid fa-print text-xs text-amber-400" aria-hidden="true"></i>
+                طباعة
+              </button>
+            </div>
+
+            <div class="border border-neutral-200 rounded-xl overflow-hidden">
+              <div class="overflow-x-auto">
+                <table class="w-full text-right text-xs">
+                  <thead class="bg-neutral-900 text-white font-bold">
+                    <tr>
+                      <th class="p-3">التاريخ</th>
+                      <th class="p-3">النوع</th>
+                      <th class="p-3">المبلغ</th>
+                      <th class="p-3">الرصيد بعد</th>
+                      <th class="p-3">البيان</th>
+                      <th class="p-3">المرجع</th>
+                      <th class="p-3 text-center">إجراء</th>
+                    </tr>
+                  </thead>
+                  <tbody id="ca-ledger-table-body" class="divide-y divide-neutral-200 text-neutral-700 bg-white"></tbody>
+                </table>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -716,6 +758,19 @@
             </div>
           </div>
 
+          <div class="bg-neutral-50 border border-neutral-200 rounded-2xl p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <label for="pos-odometer-photo" class="text-[11px] font-bold text-neutral-700">صورة عداد السيارة (مطلوب)</label>
+              <button type="button" id="pos-odometer-clear" onclick="posClearOdometerPhoto()" class="hidden text-[11px] font-bold text-red-600">حذف</button>
+            </div>
+            <label for="pos-odometer-photo" class="flex items-center justify-center gap-2 w-full bg-white border-2 border-dashed border-[#0047AB]/40 hover:border-[#0047AB] rounded-xl py-2.5 px-3 text-xs font-bold text-[#0047AB] cursor-pointer transition">
+              <i class="fa-solid fa-camera text-sm" aria-hidden="true"></i>
+              <span id="pos-odometer-label">التقاط أو إرفاق صورة العداد</span>
+            </label>
+            <input type="file" id="pos-odometer-photo" accept="image/*" capture="environment" class="hidden" onchange="posPreviewOdometerPhoto(event)">
+            <img id="pos-odometer-preview" src="" alt="معاينة العداد" class="hidden w-full max-h-32 object-cover rounded-xl border border-neutral-200">
+          </div>
+
           <button onclick="executePosFuelingConfirm()" id="btn-confirm-fueling" class="w-full bg-neutral-900 hover:bg-[#0047AB] text-white font-black py-3 rounded-xl text-sm flex items-center justify-center gap-2 transition">
             <i data-lucide="check-check" class="w-4 h-4 text-amber-400"></i>
             تأكيد التموين
@@ -761,7 +816,7 @@
     <div class="bg-white border border-neutral-200 rounded-2xl w-full max-w-md p-6 space-y-4">
       <div class="flex items-center justify-between border-b border-neutral-200 pb-3">
         <h3 class="font-bold text-neutral-900 text-sm">إضافة شركة</h3>
-        <button onclick="closeModal('modal-add-company')" class="text-neutral-400 hover:text-neutral-900"><i data-lucide="x" class="w-4 h-4"></i></button>
+        <button onclick="closeModal('modal-add-company')" class="text-neutral-400 hover:text-neutral-900"><i class="fa-solid fa-xmark text-sm" aria-hidden="true"></i></button>
       </div>
       <form id="form-add-company" onsubmit="submitAddCompany(event)" class="space-y-3 text-xs">
         <div>
@@ -803,7 +858,7 @@
     <div class="bg-white border border-neutral-200 rounded-2xl w-full max-w-sm p-6 space-y-4">
       <div class="flex items-center justify-between border-b border-neutral-200 pb-3">
         <h3 class="font-bold text-neutral-900 text-sm">تغذية رصيد</h3>
-        <button onclick="closeModal('modal-deposit')" class="text-neutral-400 hover:text-neutral-900"><i data-lucide="x" class="w-4 h-4"></i></button>
+        <button onclick="closeModal('modal-deposit')" class="text-neutral-400 hover:text-neutral-900"><i class="fa-solid fa-xmark text-sm" aria-hidden="true"></i></button>
       </div>
       <form id="form-deposit" onsubmit="submitDeposit(event)" class="space-y-3 text-xs">
         <input type="hidden" id="deposit-company-id">
@@ -828,7 +883,7 @@
     <div class="bg-white border border-neutral-200 rounded-2xl w-full max-w-md p-6 space-y-4">
       <div class="flex items-center justify-between border-b border-neutral-200 pb-3">
         <h3 class="font-bold text-neutral-900 text-sm">إضافة محطة</h3>
-        <button onclick="closeModal('modal-add-station')" class="text-neutral-400 hover:text-neutral-900"><i data-lucide="x" class="w-4 h-4"></i></button>
+        <button onclick="closeModal('modal-add-station')" class="text-neutral-400 hover:text-neutral-900"><i class="fa-solid fa-xmark text-sm" aria-hidden="true"></i></button>
       </div>
       <form id="form-add-station" onsubmit="submitAddStation(event)" class="space-y-3 text-xs">
         <div>
@@ -865,7 +920,7 @@
     <div class="bg-white border border-neutral-200 rounded-2xl w-full max-w-md p-6 space-y-4">
       <div class="flex items-center justify-between border-b border-neutral-200 pb-3">
         <h3 class="font-bold text-neutral-900 text-sm">إضافة عامل محطة</h3>
-        <button onclick="closeModal('modal-add-attendant')" class="text-neutral-400 hover:text-neutral-900"><i data-lucide="x" class="w-4 h-4"></i></button>
+        <button onclick="closeModal('modal-add-attendant')" class="text-neutral-400 hover:text-neutral-900"><i class="fa-solid fa-xmark text-sm" aria-hidden="true"></i></button>
       </div>
       <form id="form-add-attendant" onsubmit="submitAddAttendant(event)" class="space-y-3 text-xs">
         <div>
@@ -898,7 +953,7 @@
     <div class="bg-white border border-neutral-200 rounded-2xl w-full max-w-md p-6 space-y-4">
       <div class="flex items-center justify-between border-b border-neutral-200 pb-3">
         <h3 class="font-bold text-neutral-900 text-sm">إضافة سيارة</h3>
-        <button onclick="closeModal('modal-add-vehicle')" class="text-neutral-400 hover:text-neutral-900"><i data-lucide="x" class="w-4 h-4"></i></button>
+        <button onclick="closeModal('modal-add-vehicle')" class="text-neutral-400 hover:text-neutral-900"><i class="fa-solid fa-xmark text-sm" aria-hidden="true"></i></button>
       </div>
       <form id="form-add-vehicle" onsubmit="submitAddVehicle(event)" class="space-y-3 text-xs">
         <div>
@@ -945,7 +1000,7 @@
     <div class="bg-white border border-neutral-200 rounded-2xl w-full max-w-md p-6 space-y-4">
       <div class="flex items-center justify-between border-b border-neutral-200 pb-3">
         <h3 class="font-bold text-neutral-900 text-sm">إضافة سائق</h3>
-        <button onclick="closeModal('modal-add-driver')" class="text-neutral-400 hover:text-neutral-900"><i data-lucide="x" class="w-4 h-4"></i></button>
+        <button onclick="closeModal('modal-add-driver')" class="text-neutral-400 hover:text-neutral-900"><i class="fa-solid fa-xmark text-sm" aria-hidden="true"></i></button>
       </div>
       <form id="form-add-driver" onsubmit="submitAddDriver(event)" class="space-y-3 text-xs">
         <div>
@@ -980,7 +1035,7 @@
     <div class="bg-white border border-neutral-200 rounded-2xl w-full max-w-md p-6 space-y-3">
       <div class="flex items-center justify-between border-b border-neutral-200 pb-3">
         <h3 class="font-bold text-neutral-900 text-sm">استيراد Excel</h3>
-        <button onclick="closeModal('modal-bulk-import')" class="text-neutral-400 hover:text-neutral-900"><i data-lucide="x" class="w-4 h-4"></i></button>
+        <button onclick="closeModal('modal-bulk-import')" class="text-neutral-400 hover:text-neutral-900"><i class="fa-solid fa-xmark text-sm" aria-hidden="true"></i></button>
       </div>
       <div class="space-y-3 text-xs">
         <input type="file" id="bulk-excel-file" accept=".xlsx, .xls, .csv" class="hidden" onchange="handleExcelFileUpload(event)">
@@ -1003,7 +1058,7 @@
     <div class="bg-white border border-neutral-200 rounded-2xl w-full max-w-sm p-6 space-y-4">
       <div class="flex items-center justify-between border-b border-neutral-200 pb-3">
         <h3 class="font-bold text-neutral-900 text-sm">ربط NFC</h3>
-        <button onclick="closeModal('modal-pair-nfc')" class="text-neutral-400 hover:text-neutral-900"><i data-lucide="x" class="w-4 h-4"></i></button>
+        <button onclick="closeModal('modal-pair-nfc')" class="text-neutral-400 hover:text-neutral-900"><i class="fa-solid fa-xmark text-sm" aria-hidden="true"></i></button>
       </div>
       <form id="form-pair-nfc" onsubmit="submitPairNfc(event)" class="space-y-3 text-xs">
         <input type="hidden" id="pair-vehicle-id">
@@ -1032,7 +1087,7 @@
       <header class="flex items-center justify-between border-b border-neutral-200 pb-3">
         <h2 id="record-details-title" class="font-black text-neutral-900 text-base"></h2>
         <button type="button" onclick="closeModal('modal-record-details')" aria-label="إغلاق" class="p-2 rounded-lg text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900">
-          <i data-lucide="x" class="w-4 h-4"></i>
+          <i class="fa-solid fa-xmark text-sm" aria-hidden="true"></i>
         </button>
       </header>
       <dl id="record-details-fields" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></dl>
@@ -1044,7 +1099,7 @@
       <header class="flex items-center justify-between border-b border-neutral-200 pb-3">
         <h2 id="record-edit-title" class="font-black text-neutral-900 text-base"></h2>
         <button type="button" onclick="closeModal('modal-record-edit')" aria-label="إغلاق" class="p-2 rounded-lg text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900">
-          <i data-lucide="x" class="w-4 h-4"></i>
+          <i class="fa-solid fa-xmark text-sm" aria-hidden="true"></i>
         </button>
       </header>
       <form id="record-edit-form" class="space-y-4">
