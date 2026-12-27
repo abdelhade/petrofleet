@@ -1729,7 +1729,11 @@ function posClearOdometerPhoto() {
 }
 
 function closePosOdometerModal() {
-  document.getElementById('pos-odometer-modal')?.classList.add('hidden');
+  const modal = document.getElementById('pos-odometer-modal');
+  if (modal) {
+    modal.classList.add('hidden');
+    modal.style.display = 'none';
+  }
 }
 
 // Confirmation & Commitment
@@ -1754,7 +1758,11 @@ async function executePosFuelingConfirm() {
     return;
   }
 
-  document.getElementById('pos-odometer-modal')?.classList.remove('hidden');
+  const modal = document.getElementById('pos-odometer-modal');
+  if (modal) {
+    modal.classList.remove('hidden');
+    modal.style.display = 'flex';
+  }
 }
 
 async function submitPosFinalWithOdometer() {
