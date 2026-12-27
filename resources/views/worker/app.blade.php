@@ -359,20 +359,6 @@
           </div>
         </div>
 
-        <!-- Odometer Photo -->
-        <div class="bg-neutral-50 border border-neutral-200 rounded-2xl p-3 space-y-2">
-          <div class="flex items-center justify-between">
-            <label for="wa-odometer-photo" class="text-[11px] font-bold text-neutral-700">صورة عداد السيارة (مطلوب)</label>
-            <button type="button" id="wa-odometer-clear" onclick="waClearOdometerPhoto()" class="hidden text-[11px] font-bold text-red-600 hover:text-red-700">حذف الصورة</button>
-          </div>
-          <label for="wa-odometer-photo" class="flex items-center justify-center gap-2 w-full bg-white border-2 border-dashed border-[#0047AB]/40 hover:border-[#0047AB] rounded-xl py-3 px-3 text-xs font-bold text-[#0047AB] cursor-pointer transition">
-            <i class="fa-solid fa-camera text-sm" aria-hidden="true"></i>
-            <span id="wa-odometer-label">التقاط أو اختيار صورة العداد</span>
-          </label>
-          <input type="file" id="wa-odometer-photo" accept="image/*" capture="environment" class="hidden" onchange="waPreviewOdometerPhoto(event)">
-          <img id="wa-odometer-preview" src="" alt="معاينة صورة العداد" class="hidden w-full max-h-40 object-cover rounded-xl border border-neutral-200">
-        </div>
-
         <button type="button" onclick="submitWorkerConfirm()" id="wa-btn-confirm"
           class="w-full bg-neutral-900 hover:bg-[#0047AB] text-white font-black py-3.5 rounded-xl text-sm flex items-center justify-center gap-2 transition">
           <i data-lucide="check-check" class="w-4 h-4 text-amber-400"></i>
@@ -412,6 +398,46 @@
       </button>
     </div>
   </nav>
+
+  <!-- ODOMETER PHOTO CONFIRMATION MODAL -->
+  <div id="wa-odometer-modal" class="hidden fixed inset-0 z-50 bg-neutral-900/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-4">
+    <div class="bg-white w-full max-w-md rounded-2xl p-5 space-y-4 shadow-2xl border border-neutral-200">
+      <div class="flex items-center justify-between border-b border-neutral-200 pb-3">
+        <div>
+          <h3 class="font-black text-sm text-neutral-900">تأكيد العملية بصورة العداد</h3>
+          <p id="wa-odometer-summary" class="text-[11px] text-neutral-500 mt-0.5"></p>
+        </div>
+        <button type="button" onclick="closeWorkerOdometerModal()" class="text-neutral-400 hover:text-neutral-900 p-1" aria-label="رجوع">
+          <i class="fa-solid fa-xmark text-base" aria-hidden="true"></i>
+        </button>
+      </div>
+
+      <div id="wa-odometer-alert" class="hidden bg-red-50 border border-red-200 text-red-800 rounded-xl px-3 py-2 text-xs font-bold"></div>
+
+      <div class="space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-neutral-700">التقط أو ارفع صورة العداد لإتمام الخصم</span>
+          <button type="button" id="wa-odometer-clear" onclick="waClearOdometerPhoto()" class="hidden text-xs font-bold text-red-600 hover:text-red-700">حذف الصورة</button>
+        </div>
+        <label for="wa-odometer-photo" class="flex flex-col items-center justify-center gap-2 w-full bg-neutral-50 border-2 border-dashed border-[#0047AB]/40 hover:border-[#0047AB] rounded-2xl py-5 px-4 text-xs font-bold text-[#0047AB] cursor-pointer transition">
+          <i class="fa-solid fa-camera text-2xl" aria-hidden="true"></i>
+          <span id="wa-odometer-label">اضغط لالتقاط أو اختيار صورة العداد</span>
+        </label>
+        <input type="file" id="wa-odometer-photo" accept="image/*" capture="environment" class="hidden" onchange="waPreviewOdometerPhoto(event)">
+        <img id="wa-odometer-preview" src="" alt="معاينة صورة العداد" class="hidden w-full max-h-52 object-cover rounded-xl border border-neutral-200">
+      </div>
+
+      <div class="grid grid-cols-3 gap-2 pt-1">
+        <button type="button" onclick="closeWorkerOdometerModal()" class="col-span-1 bg-neutral-100 hover:bg-neutral-200 text-neutral-800 font-bold py-3 rounded-xl text-xs transition">
+          رجوع
+        </button>
+        <button type="button" onclick="submitWorkerFinalWithOdometer()" id="wa-btn-final-confirm" class="col-span-2 bg-[#0047AB] hover:bg-neutral-900 text-white font-black py-3 rounded-xl text-xs flex items-center justify-center gap-2 transition">
+          <i class="fa-solid fa-check-double text-amber-300" aria-hidden="true"></i>
+          تأكيد نهائي وإتمام العملية
+        </button>
+      </div>
+    </div>
+  </div>
 
   <!-- THERMAL RECEIPT MODAL -->
   <div id="wa-receipt-modal" class="fixed inset-0 bg-neutral-900/75 backdrop-blur-sm z-50 p-4 hidden items-center justify-center">
