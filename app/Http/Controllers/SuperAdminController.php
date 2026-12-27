@@ -1753,6 +1753,7 @@ class SuperAdminController extends Controller
                 'total_amount'               => (float) $tx->total_amount,
                 'currency'                   => $tx->currency,
                 'verification_method'        => $tx->verification_method,
+                'odometer_image_url'         => $tx->odometerImageUrl(),
                 'device_id'                  => $tx->device_id,
                 'gps_lat'                    => $tx->gps_lat,
                 'gps_lng'                    => $tx->gps_lng,

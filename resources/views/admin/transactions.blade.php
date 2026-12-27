@@ -158,6 +158,19 @@
     .reversal-banner{display:flex;align-items:flex-start;gap:10px;padding:12px 14px;background:#fffbeb;border:1px solid #fde68a;border-radius:10px;margin-bottom:16px}
     .reversal-banner strong{display:block;font-size:12px;color:#b45309;font-weight:700}
     .reversal-banner p{margin:3px 0 0;font-size:12px;color:#b45309}
+
+    /* ── Columns Modal ── */
+    .columns-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .col-toggle-card{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid #e5e7eb;border-radius:10px;background:#fff;cursor:pointer;transition:border-color .15s,background .15s;user-select:none}
+    .col-toggle-card:hover{border-color:#0047AB;background:#f8faff}
+    .col-toggle-card.is-visible{border-color:#bfdbfe;background:#eff6ff}
+    .col-toggle-label{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:700;color:#111827}
+    .col-toggle-label input{width:16px;height:16px;accent-color:#0047AB;cursor:pointer}
+    .col-state-pill{font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:999px;white-space:nowrap}
+    .col-state-pill--on{background:#ecfdf5;color:#047857;border:1px solid #a7f3d0}
+    .col-state-pill--off{background:#f3f4f6;color:#6b7280;border:1px solid #e5e7eb}
+    .columns-modal-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px solid #e5e7eb}
+    @media(max-width:520px){.columns-grid{grid-template-columns:1fr}}
     .map-link{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;color:#0047AB;text-decoration:none;padding:6px 10px;border:1px solid #bfdbfe;border-radius:8px;background:#eff6ff;margin-top:6px}
     .map-link:hover{background:#dbeafe}
     .reversal-form{margin-top:16px;padding-top:16px;border-top:1px solid #f3f4f6}
@@ -295,6 +308,11 @@
           <span class="table-count-badge" id="filter-count" aria-live="polite">—</span>
         </div>
         <div class="table-card-actions">
+          <button class="filter-toggle-btn" id="btn-columns-modal" type="button" title="تخصيص الأعمدة الظاهرة">
+            <i class="fa-solid fa-table-columns" aria-hidden="true"></i>
+            <span>الأعمدة</span>
+            <span class="filter-active-badge" id="columns-count-badge">15/15</span>
+          </button>
           <button class="filter-toggle-btn" id="btn-toggle-filters" type="button" aria-expanded="false" aria-controls="filter-panel">
             <i class="fa-solid fa-sliders" aria-hidden="true"></i>
             <span>فلاتر</span>
@@ -381,24 +399,25 @@
         <table>
           <thead>
             <tr>
-              <th>#</th>
-              <th>الكود</th>
-              <th>الوقت</th>
-              <th>الشركة</th>
-              <th>اللوحة / الطراز</th>
-              <th>السائق</th>
-              <th>المحطة</th>
-              <th>العامل</th>
-              <th>الوقود</th>
-              <th>اللترات</th>
-              <th>الإجمالي</th>
-              <th>طريقة التحقق</th>
-              <th>الحالة</th>
-              <th>إجراء</th>
+              <th data-col="index">#</th>
+              <th data-col="code">الكود</th>
+              <th data-col="time">الوقت</th>
+              <th data-col="company">الشركة</th>
+              <th data-col="vehicle">اللوحة / الطراز</th>
+              <th data-col="driver">السائق</th>
+              <th data-col="station">المحطة</th>
+              <th data-col="attendant">العامل</th>
+              <th data-col="fuel">الوقود</th>
+              <th data-col="liters">اللترات</th>
+              <th data-col="total">الإجمالي</th>
+              <th data-col="method">طريقة التحقق</th>
+              <th data-col="odometer">صورة العداد</th>
+              <th data-col="status">الحالة</th>
+              <th data-col="actions">إجراء</th>
             </tr>
           </thead>
           <tbody id="tx-body">
-            <tr><td colspan="14" style="text-align:center;padding:32px;color:#9ca3af">جاري التحميل...</td></tr>
+            <tr><td colspan="15" style="text-align:center;padding:32px;color:#9ca3af">جاري التحميل...</td></tr>
           </tbody>
         </table>
       </div>
@@ -430,6 +449,27 @@
       <button class="modal-close" id="modal-close" type="button" aria-label="إغلاق">✕</button>
     </div>
     <div class="modal-body" id="modal-body"></div>
+  </div>
+</div>
+
+{{-- ── Columns Modal ── --}}
+<div class="modal-overlay" id="columns-modal" role="dialog" aria-modal="true" aria-labelledby="columns-modal-title">
+  <div class="modal-box" style="max-width:560px">
+    <div class="modal-header">
+      <h2 id="columns-modal-title">تخصيص أعمدة سجل التفويلات</h2>
+      <button class="modal-close" id="columns-modal-close" type="button" aria-label="إغلاق">✕</button>
+    </div>
+    <div class="modal-body">
+      <p style="margin:0 0 12px;font-size:12px;color:#6b7280">اختر الأعمدة التي تريد إظهارها أو إخفاءها في الجدول:</p>
+      <div class="columns-grid" id="columns-grid"></div>
+      <div class="columns-modal-actions">
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="btn btn-muted" type="button" id="btn-cols-show-all">تحديد الكل</button>
+          <button class="btn btn-muted" type="button" id="btn-cols-reset">إعادة الافتراضي</button>
+        </div>
+        <button class="btn btn-primary" type="button" id="btn-cols-done">تم</button>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -587,38 +627,142 @@ async function loadTransactions(page=1){
 }
 
 // ──────────────────────────────────────────────────────────────
+const COLUMNS_STORAGE_KEY = 'petrofleet_admin_tx_columns';
+const TABLE_COLUMNS = [
+  { key: 'index',     label: '#' },
+  { key: 'code',      label: 'الكود' },
+  { key: 'time',      label: 'الوقت' },
+  { key: 'company',   label: 'الشركة' },
+  { key: 'vehicle',   label: 'اللوحة / الطراز' },
+  { key: 'driver',    label: 'السائق' },
+  { key: 'station',   label: 'المحطة' },
+  { key: 'attendant', label: 'العامل' },
+  { key: 'fuel',      label: 'الوقود' },
+  { key: 'liters',    label: 'اللترات' },
+  { key: 'total',     label: 'الإجمالي' },
+  { key: 'method',    label: 'طريقة التحقق' },
+  { key: 'odometer',  label: 'صورة العداد' },
+  { key: 'status',    label: 'الحالة' },
+  { key: 'actions',   label: 'إجراء' },
+];
+
+function loadColumnPrefs(){
+  const defaults = Object.fromEntries(TABLE_COLUMNS.map(c => [c.key, true]));
+  try {
+    const saved = JSON.parse(localStorage.getItem(COLUMNS_STORAGE_KEY) || '{}');
+    if (saved && typeof saved === 'object') {
+      return { ...defaults, ...saved };
+    }
+  } catch {}
+  return defaults;
+}
+
+let columnPrefs = loadColumnPrefs();
+
+function saveColumnPrefs(){
+  try {
+    localStorage.setItem(COLUMNS_STORAGE_KEY, JSON.stringify(columnPrefs));
+  } catch {}
+}
+
+function applyColumnVisibility(){
+  let visibleCount = 0;
+  TABLE_COLUMNS.forEach(col => {
+    const isVisible = columnPrefs[col.key] !== false;
+    if (isVisible) visibleCount++;
+    document.querySelectorAll(`[data-col="${col.key}"]`).forEach(el => {
+      el.style.display = isVisible ? '' : 'none';
+    });
+  });
+
+  const badge = document.getElementById('columns-count-badge');
+  if (badge) {
+    badge.textContent = `${visibleCount}/${TABLE_COLUMNS.length}`;
+  }
+  const emptyCell = document.querySelector('#tx-body tr td[colspan]');
+  if (emptyCell) {
+    emptyCell.setAttribute('colspan', String(Math.max(1, visibleCount)));
+  }
+}
+
+function renderColumnsModal(){
+  const grid = document.getElementById('columns-grid');
+  if (!grid) return;
+  grid.innerHTML = TABLE_COLUMNS.map(col => {
+    const isVisible = columnPrefs[col.key] !== false;
+    return `
+      <label class="col-toggle-card ${isVisible ? 'is-visible' : ''}">
+        <span class="col-toggle-label">
+          <input type="checkbox" data-col-toggle="${col.key}" ${isVisible ? 'checked' : ''}>
+          <span>${esc(col.label)}</span>
+        </span>
+        <span class="col-state-pill ${isVisible ? 'col-state-pill--on' : 'col-state-pill--off'}">
+          ${isVisible ? 'ظاهر' : 'مخفي'}
+        </span>
+      </label>
+    `;
+  }).join('');
+
+  grid.querySelectorAll('input[data-col-toggle]').forEach(input => {
+    input.addEventListener('change', () => {
+      const key = input.getAttribute('data-col-toggle');
+      const nextVisibleCount = TABLE_COLUMNS.filter(c =>
+        c.key === key ? input.checked : columnPrefs[c.key] !== false
+      ).length;
+      if (nextVisibleCount === 0) {
+        input.checked = true;
+        showToast('يجب إبقاء عمود واحد ظاهر على الأقل', 'error');
+        return;
+      }
+      columnPrefs[key] = input.checked;
+      saveColumnPrefs();
+      applyColumnVisibility();
+      renderColumnsModal();
+    });
+  });
+}
+
+// ──────────────────────────────────────────────────────────────
 // Render table rows
 // ──────────────────────────────────────────────────────────────
 function renderTable(){
   const tbody = document.getElementById('tx-body');
   if(!allRows.length){
-    tbody.innerHTML='<tr><td colspan="14" style="text-align:center;padding:32px;color:#9ca3af">لا توجد نتائج مطابقة للفلاتر المحددة</td></tr>';
+    tbody.innerHTML='<tr><td colspan="15" style="text-align:center;padding:32px;color:#9ca3af">لا توجد نتائج مطابقة للفلاتر المحددة</td></tr>';
+    applyColumnVisibility();
     return;
   }
   tbody.innerHTML = allRows.map((tx,i)=>`
     <tr>
-      <td class="td-muted">${esc((lastMeta?.from??1)+i)}</td>
-      <td class="td-code">${esc(tx.transaction_code)}</td>
-      <td class="td-muted" style="white-space:nowrap">${fmtDate(tx.created_at)}</td>
-      <td><strong style="font-size:12px">${esc(tx.company_name??'—')}</strong></td>
-      <td>
+      <td data-col="index" class="td-muted">${esc((lastMeta?.from??1)+i)}</td>
+      <td data-col="code" class="td-code">${esc(tx.transaction_code)}</td>
+      <td data-col="time" class="td-muted" style="white-space:nowrap">${fmtDate(tx.created_at)}</td>
+      <td data-col="company"><strong style="font-size:12px">${esc(tx.company_name??'—')}</strong></td>
+      <td data-col="vehicle">
         <div style="font-weight:700;font-size:12px">${esc(tx.plate_number??'—')}</div>
         <div class="td-muted">${esc(tx.vehicle_model??'')}</div>
       </td>
-      <td style="font-size:12px">${esc(tx.driver_name??'—')}</td>
-      <td style="font-size:12px">${esc(tx.station_name??'—')}</td>
-      <td style="font-size:12px">${esc(tx.attendant_name??'—')}</td>
-      <td>
+      <td data-col="driver" style="font-size:12px">${esc(tx.driver_name??'—')}</td>
+      <td data-col="station" style="font-size:12px">${esc(tx.station_name??'—')}</td>
+      <td data-col="attendant" style="font-size:12px">${esc(tx.attendant_name??'—')}</td>
+      <td data-col="fuel">
         <span class="badge badge-blue" style="font-size:10px">${esc(tx.fuel_type_name??'—')}</span>
       </td>
-      <td class="td-amount">${fmt(tx.liters)} ل</td>
-      <td class="td-amount" style="color:#047857">${fmt(tx.total_amount)} ج.م</td>
-      <td>${methodBadge(tx.verification_method)}</td>
-      <td>
+      <td data-col="liters" class="td-amount">${fmt(tx.liters)} ل</td>
+      <td data-col="total" class="td-amount" style="color:#047857">${fmt(tx.total_amount)} ج.م</td>
+      <td data-col="method">${methodBadge(tx.verification_method)}</td>
+      <td data-col="odometer">
+        ${tx.odometer_image_url
+          ? `<a href="${esc(tx.odometer_image_url)}" target="_blank" rel="noopener" title="عرض صورة العداد">
+               <img src="${esc(tx.odometer_image_url)}" alt="صورة العداد" style="width:44px;height:44px;object-fit:cover;border-radius:8px;border:1px solid #e5e7eb;display:block">
+             </a>`
+          : '<span class="td-muted">—</span>'}
+      </td>
+      <td data-col="status">
         ${statusBadge(tx.status)}
         ${tx.is_flagged?'<br><span class="badge badge-red" style="margin-top:3px;font-size:10px"><i class="fa-solid fa-triangle-exclamation" style="font-size:9px"></i> مشبوهة</span>':''}
       </td>
-      <td>
+      <td data-col="actions">
         <div style="display:flex;gap:5px">
           <button class="btn-view" type="button" onclick="openDetail(${i})" title="تفاصيل كاملة">
             <i class="fa-solid fa-eye" style="font-size:11px"></i>
@@ -629,6 +773,7 @@ function renderTable(){
         </div>
       </td>
     </tr>`).join('');
+  applyColumnVisibility();
 }
 
 // ──────────────────────────────────────────────────────────────
@@ -730,6 +875,18 @@ function openDetail(index, scrollToReversal=false){
       </dl>
     </div>
 
+    ${tx.odometer_image_url?`<div class="detail-section">
+      <div class="detail-section-title">صورة العداد</div>
+      <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+        <a href="${esc(tx.odometer_image_url)}" target="_blank" rel="noopener">
+          <img src="${esc(tx.odometer_image_url)}" alt="صورة العداد" style="width:200px;height:200px;object-fit:cover;border-radius:12px;border:1px solid #e5e7eb">
+        </a>
+        <a class="map-link" href="${esc(tx.odometer_image_url)}" target="_blank" rel="noopener">
+          <i class="fa-solid fa-up-right-from-square"></i> فتح الصورة بالحجم الكامل
+        </a>
+      </div>
+    </div>`:''}
+
     ${mapUrl?`<div class="detail-section">
       <div class="detail-section-title">الموقع الجغرافي</div>
       <p style="margin:0 0 6px;font-size:12px;color:#374151">
@@ -768,6 +925,34 @@ document.getElementById('detail-modal').addEventListener('click', e=>{
   if(e.target === document.getElementById('detail-modal'))
     document.getElementById('detail-modal').classList.remove('open');
 });
+
+const columnsModal = document.getElementById('columns-modal');
+document.getElementById('btn-columns-modal')?.addEventListener('click', () => {
+  renderColumnsModal();
+  columnsModal?.classList.add('open');
+});
+document.getElementById('columns-modal-close')?.addEventListener('click', () => {
+  columnsModal?.classList.remove('open');
+});
+document.getElementById('btn-cols-done')?.addEventListener('click', () => {
+  columnsModal?.classList.remove('open');
+});
+columnsModal?.addEventListener('click', e => {
+  if (e.target === columnsModal) columnsModal.classList.remove('open');
+});
+document.getElementById('btn-cols-show-all')?.addEventListener('click', () => {
+  TABLE_COLUMNS.forEach(c => { columnPrefs[c.key] = true; });
+  saveColumnPrefs();
+  applyColumnVisibility();
+  renderColumnsModal();
+});
+document.getElementById('btn-cols-reset')?.addEventListener('click', () => {
+  columnPrefs = Object.fromEntries(TABLE_COLUMNS.map(c => [c.key, true]));
+  saveColumnPrefs();
+  applyColumnVisibility();
+  renderColumnsModal();
+});
+applyColumnVisibility();
 document.addEventListener('keydown', e=>{
   if(e.key==='Escape') document.getElementById('detail-modal').classList.remove('open');
 });
