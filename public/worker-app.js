@@ -756,6 +756,7 @@ function openWorkerOdometerModal(liters) {
   if (modal) {
     modal.classList.remove('hidden');
     modal.classList.add('flex');
+    modal.style.display = 'flex';
   }
 }
 
@@ -764,6 +765,7 @@ function closeWorkerOdometerModal() {
   if (modal) {
     modal.classList.add('hidden');
     modal.classList.remove('flex');
+    modal.style.display = 'none';
   }
 }
 
