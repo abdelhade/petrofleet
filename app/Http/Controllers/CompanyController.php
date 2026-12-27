@@ -606,6 +606,7 @@ class CompanyController extends Controller
                     'liters' => $tx->liters,
                     'unit_price' => $tx->unit_price,
                     'total_amount' => $tx->total_amount,
+                    'odometer_image_url' => $tx->odometerImageUrl(),
                 ];
             });
 

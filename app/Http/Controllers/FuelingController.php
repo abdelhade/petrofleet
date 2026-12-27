@@ -138,6 +138,7 @@ class FuelingController extends Controller
             'driver_id'           => 'required|exists:drivers,id',
             'driver_pin'          => 'required|string',
             'verification_method' => 'nullable|in:nfc,qr,manual',
+            'odometer_image'      => 'nullable|image|mimes:jpg,jpeg,png,webp|max:5120',
         ]);
 
         $verificationMethod = $request->input('verification_method') ?: 'nfc';
@@ -271,6 +272,10 @@ class FuelingController extends Controller
             $company->balance = $balanceResult['new_balance'];
             $company->save();
 
+            $odometerImagePath = $request->hasFile('odometer_image')
+                ? $request->file('odometer_image')->store('odometer_photos', 'public')
+                : null;
+
             $txCode = 'TX-' . now()->format('Ymd') . '-' . strtoupper(Str::random(6));
 
             $transaction = FuelTransaction::create([
@@ -294,6 +299,7 @@ class FuelingController extends Controller
                                                     ?? $request->input('device_id')
                                                     ?? 'TERMINAL-POS-V2',
                 'verification_method'         => $verificationMethod,
+                'odometer_image'              => $odometerImagePath,
                 'status'                      => 'completed',
                 'currency'                    => 'EGP',
                 'created_at'                  => now(),
@@ -344,6 +350,7 @@ class FuelingController extends Controller
                     'total_amount'        => $totalAmount,
                     'balance_after'       => $balanceResult['new_balance'],
                     'verification_method' => $verificationMethod,
+                    'odometer_image_url'  => $transaction->odometerImageUrl(),
                     'is_flagged'          => false,
                     'created_at'          => $transaction->created_at,
                 ],
@@ -451,6 +458,7 @@ class FuelingController extends Controller
                 'liters'              => $tx->liters,
                 'total_amount'        => $tx->total_amount,
                 'verification_method' => $tx->verification_method ?? $verificationMethod,
+                'odometer_image_url'  => $tx->odometerImageUrl(),
                 'status'              => $tx->status,
             ],
         ]);

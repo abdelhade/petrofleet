@@ -241,12 +241,15 @@ function showRoleView(role) {
 
 // Helper for authenticated API calls
 async function authFetch(url, options = {}) {
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
   const headers = {
-    'Content-Type': 'application/json',
     'Accept': 'application/json',
     'Authorization': `Bearer ${currentToken}`,
     ...(options.headers || {})
   };
+  if (!isFormData && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
   const res = await fetch(url, { ...options, headers });
   if (res.status === 401) {
     localStorage.removeItem('petrofleet_token');
@@ -925,11 +928,11 @@ async function loadSuperAdminTransactions(flaggedOnly = false) {
 // ----------------------------------------------------
 function switchCompanyTab(tabKey) {
   document.querySelectorAll('.company-tab-btn').forEach(b => {
-    b.className = 'company-tab-btn px-4 py-2.5 text-sm font-bold border-b-2 border-transparent text-neutral-500 hover:text-neutral-900 whitespace-nowrap';
+    b.className = 'company-tab-btn inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold text-neutral-600 hover:bg-neutral-200/60 hover:text-neutral-900 whitespace-nowrap transition';
   });
   document.querySelectorAll('.company-tab-content').forEach(c => c.classList.add('hidden'));
 
-  document.getElementById(`company-tab-${tabKey}`).className = 'company-tab-btn px-4 py-2.5 text-sm font-bold border-b-2 border-[#0047AB] text-[#0047AB] whitespace-nowrap';
+  document.getElementById(`company-tab-${tabKey}`).className = 'company-tab-btn inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold bg-[#0047AB] text-white shadow-xs whitespace-nowrap transition';
   document.getElementById(`company-content-${tabKey}`).classList.remove('hidden');
 
   if (window.lucide) window.lucide.createIcons();
@@ -949,7 +952,7 @@ async function loadCompanyDashboard() {
       ? 'رصيد مسبق الدفع (Prepaid)' 
       : `حد ائتماني آجل: ${Number(company.credit_limit).toLocaleString('en-US')} ج.م`;
 
-    document.getElementById('ca-month-liters').textContent = `${Number(monthUsage.total_liters_month).toLocaleString('en-US', { minimumFractionDigits: 1 })} L`;
+    document.getElementById('ca-month-liters').textContent = `${Number(monthUsage.total_liters_month).toLocaleString('en-US', { minimumFractionDigits: 1 })} لتر`;
     document.getElementById('ca-month-cost').textContent = `${Number(monthUsage.total_cost_month).toLocaleString('en-US', { minimumFractionDigits: 2 })} ج.م تكلفة الشهر`;
 
     document.getElementById('ca-vehicles-count').textContent = fleet.total_vehicles || 0;
@@ -1010,6 +1013,11 @@ async function loadCompanyVehicles() {
     const tbody = document.getElementById('ca-vehicles-table-body');
     tbody.innerHTML = '';
 
+    if (!res.data.length) {
+      tbody.innerHTML = '<tr><td colspan="10" class="p-6 text-center text-neutral-400">لا توجد مركبات مسجلة حالياً</td></tr>';
+      return;
+    }
+
     for (const v of res.data) {
       let qrImage = null;
       try {
@@ -1034,7 +1042,7 @@ async function loadCompanyVehicles() {
         <td class="p-3.5">
           ${v.tag_uid 
             ? `<div class="font-mono text-[11px] text-neutral-900 flex items-center gap-1 font-bold">
-                 <i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-[#0047AB]"></i>
+                 <i class="fa-solid fa-circle-check text-[#0047AB] text-xs" aria-hidden="true"></i>
                  <span>${v.tag_uid}</span>
                </div>
                <span class="text-[9px] text-neutral-500">NTAG 424 DNA مشفر</span>`
@@ -1044,7 +1052,7 @@ async function loadCompanyVehicles() {
         <td class="p-2 text-center">
           ${qrImage
             ? `<a href="${qrImage}" download="petrofleet-vehicle-${Number(v.id)}-qr.png" title="تحميل رمز QR للسيارة">
-                 <img src="${qrImage}" alt="رمز QR" width="96" height="96" class="inline-block rounded border border-neutral-200">
+                 <img src="${qrImage}" alt="رمز QR" class="w-12 h-12 inline-block rounded border border-neutral-200 hover:scale-105 transition">
                </a>`
             : '<span class="text-xs text-red-700" role="alert">تعذر إنشاء QR</span>'
           }
@@ -1143,6 +1151,11 @@ async function loadCompanyDrivers() {
 
     const tbody = document.getElementById('ca-drivers-table-body');
     tbody.innerHTML = '';
+
+    if (!res.data.length) {
+      tbody.innerHTML = '<tr><td colspan="7" class="p-6 text-center text-neutral-400">لا يوجد سائقون مسجلون حالياً</td></tr>';
+      return;
+    }
 
     res.data.forEach(d => {
       const tr = document.createElement('tr');
@@ -1255,6 +1268,11 @@ async function loadCompanyTransactions() {
     const tbody = document.getElementById('ca-transactions-table-body');
     tbody.innerHTML = '';
 
+    if (!res.data.length) {
+      tbody.innerHTML = '<tr><td colspan="10" class="p-6 text-center text-neutral-400">لا توجد عمليات تموين مسجلة حالياً</td></tr>';
+      return;
+    }
+
     res.data.forEach(tx => {
       const tr = document.createElement('tr');
       tr.className = 'hover:bg-neutral-50 transition';
@@ -1265,22 +1283,29 @@ async function loadCompanyTransactions() {
         <td class="p-3 font-bold text-[#0047AB]">${tx.plate_number} (${tx.vehicle_model})</td>
         <td class="p-3 text-neutral-700">${tx.driver_name}</td>
         <td class="p-3 text-neutral-700">${tx.fuel_type_name}</td>
-        <td class="p-3 font-mono font-bold text-neutral-900">${Number(tx.liters).toFixed(1)} L</td>
+        <td class="p-3 font-mono font-bold text-neutral-900">${Number(tx.liters).toFixed(1)} لتر</td>
         <td class="p-3 font-mono text-neutral-500">${Number(tx.unit_price).toFixed(2)} ج.م</td>
         <td class="p-3 font-mono font-bold text-neutral-900">${Number(tx.total_amount).toFixed(2)} ج.م</td>
         <td class="p-2 text-center"></td>
       `;
-      addRowActions(tr, [{
-        label: 'عرض',
-        tone: 'primary',
-        action: () => showRecordDetails(`عملية ${tx.transaction_code}`, [
-          ['كود العملية', tx.transaction_code], ['التاريخ', new Date(tx.created_at).toLocaleString('ar-EG')],
-          ['المحطة', tx.station_name], ['المركبة', `${tx.plate_number} - ${tx.vehicle_model}`],
-          ['السائق', tx.driver_name], ['الوقود', tx.fuel_type_name],
-          ['الكمية', `${tx.liters} لتر`], ['سعر اللتر', `${tx.unit_price} ج.م`],
-          ['الإجمالي', `${tx.total_amount} ج.م`]
-        ])
-      }]);
+      addRowActions(tr, [
+        ...(tx.odometer_image_url ? [{
+          label: 'صورة العداد',
+          tone: 'neutral',
+          action: () => window.open(tx.odometer_image_url, '_blank', 'noopener')
+        }] : []),
+        {
+          label: 'عرض',
+          tone: 'primary',
+          action: () => showRecordDetails(`عملية ${tx.transaction_code}`, [
+            ['كود العملية', tx.transaction_code], ['التاريخ', new Date(tx.created_at).toLocaleString('ar-EG')],
+            ['المحطة', tx.station_name], ['المركبة', `${tx.plate_number} - ${tx.vehicle_model}`],
+            ['السائق', tx.driver_name], ['الوقود', tx.fuel_type_name],
+            ['الكمية', `${tx.liters} لتر`], ['سعر اللتر', `${tx.unit_price} ج.م`],
+            ['الإجمالي', `${tx.total_amount} ج.م`]
+          ])
+        }
+      ]);
       tbody.appendChild(tr);
     });
   } catch (err) {
@@ -1295,6 +1320,11 @@ async function loadCompanyLedger() {
 
     const tbody = document.getElementById('ca-ledger-table-body');
     tbody.innerHTML = '';
+
+    if (!res.data.length) {
+      tbody.innerHTML = '<tr><td colspan="7" class="p-6 text-center text-neutral-400">لا توجد قيود مالية مسجلة حالياً</td></tr>';
+      return;
+    }
 
     res.data.forEach(l => {
       const tr = document.createElement('tr');
@@ -1663,6 +1693,41 @@ function updatePinDisplay() {
   document.getElementById('pos-input-pin').value = posPinBuffer;
 }
 
+function posPreviewOdometerPhoto(event) {
+  const file = event.target?.files?.[0];
+  const preview = document.getElementById('pos-odometer-preview');
+  const clearBtn = document.getElementById('pos-odometer-clear');
+  const label = document.getElementById('pos-odometer-label');
+  if (!file) {
+    posClearOdometerPhoto();
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    if (preview) {
+      preview.src = reader.result;
+      preview.classList.remove('hidden');
+    }
+    clearBtn?.classList.remove('hidden');
+    if (label) label.textContent = file.name || 'تم اختيار الصورة';
+  };
+  reader.readAsDataURL(file);
+}
+
+function posClearOdometerPhoto() {
+  const input = document.getElementById('pos-odometer-photo');
+  const preview = document.getElementById('pos-odometer-preview');
+  const clearBtn = document.getElementById('pos-odometer-clear');
+  const label = document.getElementById('pos-odometer-label');
+  if (input) input.value = '';
+  if (preview) {
+    preview.src = '';
+    preview.classList.add('hidden');
+  }
+  clearBtn?.classList.add('hidden');
+  if (label) label.textContent = 'التقاط أو إرفاق صورة العداد';
+}
+
 // Confirmation & Commitment
 async function executePosFuelingConfirm() {
   if (!verifiedPosData) return;
@@ -1670,6 +1735,7 @@ async function executePosFuelingConfirm() {
   const liters = parseFloat(document.getElementById('pos-input-liters').value);
   const driverId = document.getElementById('pos-select-driver').value;
   const driverPin = posPinBuffer;
+  const odometerFile = document.getElementById('pos-odometer-photo')?.files?.[0] || null;
 
   if (!liters || liters < 0.5) {
     alert('يرجى إدخال كمية صحيحة (0.5 لتر على الأقل)');
@@ -1683,6 +1749,11 @@ async function executePosFuelingConfirm() {
 
   if (!driverPin || driverPin.length < 4) {
     alert('يرجى من السائق إدخال كود الـ PIN المكون من 4 إلى 6 أرقام');
+    return;
+  }
+
+  if (!odometerFile) {
+    alert('يرجى التقاط أو إرفاق صورة للعداد قبل تأكيد التموين');
     return;
   }
 
@@ -1713,17 +1784,23 @@ async function executePosFuelingConfirm() {
     });
     pendingPosConfirmation = getPendingPosConfirmation(fingerprint);
 
+    const formData = new FormData();
+    formData.append('idempotency_key', pendingPosConfirmation.key);
+    formData.append('vehicle_id', String(confirmation.vehicle_id));
+    formData.append('fuel_type_id', String(confirmation.fuel_type_id));
+    formData.append('liters', String(confirmation.liters));
+    formData.append('driver_id', String(confirmation.driver_id));
+    formData.append('verification_method', String(confirmation.verification_method));
+    formData.append('driver_pin', String(driverPin));
+    formData.append('gps_lat', String(gps.lat));
+    formData.append('gps_lng', String(gps.lng));
+    formData.append('gps_captured_at', String(gps.capturedAt));
+    formData.append('device_id', posActiveShift?.device?.device_code || 'SUNMI-V2-POS-01');
+    formData.append('odometer_image', odometerFile);
+
     const res = await authFetch(`${API_BASE}/fueling/confirm`, {
       method: 'POST',
-      body: JSON.stringify({
-        idempotency_key: pendingPosConfirmation.key,
-        ...confirmation,
-        driver_pin: driverPin,
-        gps_lat: gps.lat,
-        gps_lng: gps.lng,
-        gps_captured_at: gps.capturedAt,
-        device_id: posActiveShift?.device?.device_code || 'SUNMI-V2-POS-01',
-      })
+      body: formData
     });
 
     btn.disabled = false;
@@ -1738,6 +1815,7 @@ async function executePosFuelingConfirm() {
     pendingPosConfirmation = null;
     sessionStorage.removeItem('petrofleet_pos_confirmation_fingerprint');
     sessionStorage.removeItem('petrofleet_pos_confirmation_key');
+    posClearOdometerPhoto();
 
     // Success! Show Thermal Receipt
     const tx = res.transaction;

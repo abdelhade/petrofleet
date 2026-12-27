@@ -28,6 +28,7 @@ class FuelTransaction extends Model
         'flag_reason',
         'device_id',
         'verification_method',
+        'odometer_image',
         'status',
         'created_at',
         'completed_at',
@@ -77,5 +78,12 @@ class FuelTransaction extends Model
     public function fuelType()
     {
         return $this->belongsTo(FuelType::class, 'fuel_type_id');
+    }
+
+    public function odometerImageUrl(): ?string
+    {
+        return $this->odometer_image
+            ? asset('storage/' . ltrim($this->odometer_image, '/'))
+            : null;
     }
 }
