@@ -736,7 +736,34 @@ function waClearOdometerPhoto() {
     preview.classList.add('hidden');
   }
   clearBtn?.classList.add('hidden');
-  if (label) label.textContent = 'التقاط أو اختيار صورة العداد';
+  if (label) label.textContent = 'اضغط لالتقاط أو اختيار صورة العداد';
+}
+
+function openWorkerOdometerModal(liters) {
+  const summary = document.getElementById('wa-odometer-summary');
+  const plate = waState.verified?.vehicle?.plate_number || '-';
+  const price = Number(waState.verified?.fuel_type?.price_per_liter || 0);
+  const total = (liters * price).toFixed(2);
+  if (summary) {
+    summary.textContent = `السيارة ${plate} • ${liters} لتر • الإجمالي ${total} ج.م`;
+  }
+  const alertEl = document.getElementById('wa-odometer-alert');
+  if (alertEl) {
+    alertEl.textContent = '';
+    alertEl.classList.add('hidden');
+  }
+  document.getElementById('wa-odometer-modal')?.classList.remove('hidden');
+}
+
+function closeWorkerOdometerModal() {
+  document.getElementById('wa-odometer-modal')?.classList.add('hidden');
+}
+
+function showWorkerOdometerAlert(msg) {
+  const alertEl = document.getElementById('wa-odometer-alert');
+  if (!alertEl) return;
+  alertEl.textContent = msg;
+  alertEl.classList.remove('hidden');
 }
 
 async function submitWorkerConfirm() {
@@ -746,7 +773,6 @@ async function submitWorkerConfirm() {
   const liters = parseFloat(document.getElementById('wa-input-liters').value);
   const driverId = document.getElementById('wa-select-driver').value;
   const driverPin = waState.pin;
-  const odometerFile = document.getElementById('wa-odometer-photo')?.files?.[0] || null;
 
   if (!liters || liters < 0.5) {
     showWorkerAlert('يرجى إدخال كمية لترات صحيحة (0.5 لتر على الأقل)');
@@ -764,24 +790,36 @@ async function submitWorkerConfirm() {
     showWorkerAlert('يرجى إدخال كود PIN السائق (4 إلى 6 أرقام)');
     return;
   }
+
+  openWorkerOdometerModal(liters);
+}
+
+async function submitWorkerFinalWithOdometer() {
+  if (!waState.verified) return;
+
+  const liters = parseFloat(document.getElementById('wa-input-liters').value);
+  const driverId = document.getElementById('wa-select-driver').value;
+  const driverPin = waState.pin;
+  const odometerFile = document.getElementById('wa-odometer-photo')?.files?.[0] || null;
+
   if (!odometerFile) {
-    showWorkerAlert('يرجى التقاط أو إرفاق صورة للعداد قبل تأكيد العملية');
+    showWorkerOdometerAlert('يرجى التقاط أو اختيار صورة العداد قبل إتمام العملية');
     return;
   }
 
-  const btn = document.getElementById('wa-btn-confirm');
+  const btn = document.getElementById('wa-btn-final-confirm');
   btn.disabled = true;
   let gps;
   try {
     gps = await refreshWorkerLocation();
   } catch {
     btn.disabled = false;
-    showWorkerAlert('تعذر تحديد الموقع؛ تحقق من صلاحية GPS وحاول مرة أخرى');
+    showWorkerOdometerAlert('تعذر تحديد الموقع؛ تحقق من صلاحية GPS وحاول مرة أخرى');
     return;
   }
   if (!gps) {
     btn.disabled = false;
-    showWorkerAlert('يلزم تحديث GPS داخل المحطة قبل تأكيد التموين');
+    showWorkerOdometerAlert('يلزم تحديث GPS داخل المحطة قبل تأكيد التموين');
     return;
   }
 
@@ -820,13 +858,14 @@ async function submitWorkerConfirm() {
       body: formData,
     });
   } catch {
-    showWorkerAlert('تعذر الاتصال بالخادم؛ أعد المحاولة دون بدء عملية جديدة');
+    showWorkerOdometerAlert('تعذر الاتصال بالخادم؛ أعد المحاولة دون بدء عملية جديدة');
     return;
   } finally {
     btn.disabled = false;
   }
 
   if (!res.success) {
+    closeWorkerOdometerModal();
     waClearPin();
     showWorkerAlert(res.message || 'فشل تأكيد عملية التموين');
     return;
@@ -835,6 +874,7 @@ async function submitWorkerConfirm() {
   waState.pendingConfirmation = null;
   sessionStorage.removeItem('petrofleet_worker_confirmation_fingerprint');
   sessionStorage.removeItem('petrofleet_worker_confirmation_key');
+  closeWorkerOdometerModal();
   waClearOdometerPhoto();
   showReceiptModal(res.transaction);
   refreshShiftSummary();

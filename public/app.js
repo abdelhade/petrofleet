@@ -1728,14 +1728,16 @@ function posClearOdometerPhoto() {
   if (label) label.textContent = 'التقاط أو إرفاق صورة العداد';
 }
 
+function closePosOdometerModal() {
+  document.getElementById('pos-odometer-modal')?.classList.add('hidden');
+}
+
 // Confirmation & Commitment
 async function executePosFuelingConfirm() {
   if (!verifiedPosData) return;
 
   const liters = parseFloat(document.getElementById('pos-input-liters').value);
-  const driverId = document.getElementById('pos-select-driver').value;
   const driverPin = posPinBuffer;
-  const odometerFile = document.getElementById('pos-odometer-photo')?.files?.[0] || null;
 
   if (!liters || liters < 0.5) {
     alert('يرجى إدخال كمية صحيحة (0.5 لتر على الأقل)');
@@ -1752,20 +1754,31 @@ async function executePosFuelingConfirm() {
     return;
   }
 
+  document.getElementById('pos-odometer-modal')?.classList.remove('hidden');
+}
+
+async function submitPosFinalWithOdometer() {
+  if (!verifiedPosData) return;
+
+  const liters = parseFloat(document.getElementById('pos-input-liters').value);
+  const driverId = document.getElementById('pos-select-driver').value;
+  const driverPin = posPinBuffer;
+  const odometerFile = document.getElementById('pos-odometer-photo')?.files?.[0] || null;
+
   if (!odometerFile) {
-    alert('يرجى التقاط أو إرفاق صورة للعداد قبل تأكيد التموين');
+    alert('يرجى التقاط أو إرفاق صورة للعداد قبل إتمام التموين');
     return;
   }
 
-  const btn = document.getElementById('btn-confirm-fueling');
+  const btn = document.getElementById('btn-pos-final-confirm');
   btn.disabled = true;
-  btn.innerHTML = '<span class="animate-spin inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full"></span> جاري اعتماد العملية وقفل الرصيد...';
+  btn.innerHTML = '<span class="animate-spin inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full"></span> جاري الاعتماد...';
 
   try {
     const gps = await refreshPosLocation();
     if (!gps) {
       btn.disabled = false;
-      btn.innerHTML = '<i data-lucide="check-check" class="w-5 h-5"></i> تأكيد التموين وخصم الرصيد لحظياً';
+      btn.innerHTML = '<i class="fa-solid fa-check-double text-amber-300" aria-hidden="true"></i> تأكيد نهائي';
       alert('يلزم تحديث GPS داخل المحطة قبل تأكيد التموين');
       return;
     }
@@ -1804,9 +1817,10 @@ async function executePosFuelingConfirm() {
     });
 
     btn.disabled = false;
-    btn.innerHTML = '<i data-lucide="check-check" class="w-5 h-5"></i> تأكيد التموين وخصم الرصيد لحظياً';
+    btn.innerHTML = '<i class="fa-solid fa-check-double text-amber-300" aria-hidden="true"></i> تأكيد نهائي';
 
     if (!res.success) {
+      closePosOdometerModal();
       alert(`فشلت العملية: ${res.message}`);
       posClearPin();
       return;
@@ -1815,6 +1829,7 @@ async function executePosFuelingConfirm() {
     pendingPosConfirmation = null;
     sessionStorage.removeItem('petrofleet_pos_confirmation_fingerprint');
     sessionStorage.removeItem('petrofleet_pos_confirmation_key');
+    closePosOdometerModal();
     posClearOdometerPhoto();
 
     // Success! Show Thermal Receipt

@@ -758,23 +758,37 @@
             </div>
           </div>
 
-          <div class="bg-neutral-50 border border-neutral-200 rounded-2xl p-3 space-y-2">
-            <div class="flex items-center justify-between">
-              <label for="pos-odometer-photo" class="text-[11px] font-bold text-neutral-700">صورة عداد السيارة (مطلوب)</label>
-              <button type="button" id="pos-odometer-clear" onclick="posClearOdometerPhoto()" class="hidden text-[11px] font-bold text-red-600">حذف</button>
-            </div>
-            <label for="pos-odometer-photo" class="flex items-center justify-center gap-2 w-full bg-white border-2 border-dashed border-[#0047AB]/40 hover:border-[#0047AB] rounded-xl py-2.5 px-3 text-xs font-bold text-[#0047AB] cursor-pointer transition">
-              <i class="fa-solid fa-camera text-sm" aria-hidden="true"></i>
-              <span id="pos-odometer-label">التقاط أو إرفاق صورة العداد</span>
-            </label>
-            <input type="file" id="pos-odometer-photo" accept="image/*" capture="environment" class="hidden" onchange="posPreviewOdometerPhoto(event)">
-            <img id="pos-odometer-preview" src="" alt="معاينة العداد" class="hidden w-full max-h-32 object-cover rounded-xl border border-neutral-200">
-          </div>
-
           <button onclick="executePosFuelingConfirm()" id="btn-confirm-fueling" class="w-full bg-neutral-900 hover:bg-[#0047AB] text-white font-black py-3 rounded-xl text-sm flex items-center justify-center gap-2 transition">
             <i data-lucide="check-check" class="w-4 h-4 text-amber-400"></i>
             تأكيد التموين
           </button>
+        </div>
+
+        <!-- ODOMETER MODAL -->
+        <div id="pos-odometer-modal" class="hidden absolute inset-0 bg-neutral-900/90 p-5 flex flex-col justify-center z-20">
+          <div class="bg-white text-neutral-900 p-4 rounded-2xl space-y-3">
+            <div class="flex items-center justify-between border-b border-neutral-200 pb-2">
+              <h4 class="font-black text-xs text-neutral-900">تأكيد العملية بصورة العداد</h4>
+              <button type="button" onclick="closePosOdometerModal()" class="text-neutral-400 hover:text-neutral-900"><i class="fa-solid fa-xmark text-sm" aria-hidden="true"></i></button>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold text-neutral-600">التقط أو ارفع صورة العداد لإتمام الخصم</span>
+              <button type="button" id="pos-odometer-clear" onclick="posClearOdometerPhoto()" class="hidden text-[11px] font-bold text-red-600">حذف</button>
+            </div>
+            <label for="pos-odometer-photo" class="flex flex-col items-center justify-center gap-1.5 w-full bg-neutral-50 border-2 border-dashed border-[#0047AB]/40 hover:border-[#0047AB] rounded-xl py-4 px-3 text-xs font-bold text-[#0047AB] cursor-pointer transition">
+              <i class="fa-solid fa-camera text-xl" aria-hidden="true"></i>
+              <span id="pos-odometer-label">اضغط لالتقاط أو إرفاق صورة العداد</span>
+            </label>
+            <input type="file" id="pos-odometer-photo" accept="image/*" capture="environment" class="hidden" onchange="posPreviewOdometerPhoto(event)">
+            <img id="pos-odometer-preview" src="" alt="معاينة العداد" class="hidden w-full max-h-36 object-cover rounded-xl border border-neutral-200">
+            <div class="grid grid-cols-3 gap-2">
+              <button type="button" onclick="closePosOdometerModal()" class="col-span-1 bg-neutral-100 text-neutral-800 font-bold py-2.5 rounded-xl text-xs">رجوع</button>
+              <button type="button" onclick="submitPosFinalWithOdometer()" id="btn-pos-final-confirm" class="col-span-2 bg-[#0047AB] hover:bg-neutral-900 text-white font-black py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5">
+                <i class="fa-solid fa-check-double text-amber-300" aria-hidden="true"></i>
+                تأكيد نهائي
+              </button>
+            </div>
+          </div>
         </div>
 
         <!-- RECEIPT POPUP -->
