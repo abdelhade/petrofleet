@@ -393,12 +393,13 @@
               <th>اللترات</th>
               <th>الإجمالي</th>
               <th>طريقة التحقق</th>
+              <th>صورة العداد</th>
               <th>الحالة</th>
               <th>إجراء</th>
             </tr>
           </thead>
           <tbody id="tx-body">
-            <tr><td colspan="14" style="text-align:center;padding:32px;color:#9ca3af">جاري التحميل...</td></tr>
+            <tr><td colspan="15" style="text-align:center;padding:32px;color:#9ca3af">جاري التحميل...</td></tr>
           </tbody>
         </table>
       </div>
@@ -592,7 +593,7 @@ async function loadTransactions(page=1){
 function renderTable(){
   const tbody = document.getElementById('tx-body');
   if(!allRows.length){
-    tbody.innerHTML='<tr><td colspan="14" style="text-align:center;padding:32px;color:#9ca3af">لا توجد نتائج مطابقة للفلاتر المحددة</td></tr>';
+    tbody.innerHTML='<tr><td colspan="15" style="text-align:center;padding:32px;color:#9ca3af">لا توجد نتائج مطابقة للفلاتر المحددة</td></tr>';
     return;
   }
   tbody.innerHTML = allRows.map((tx,i)=>`
@@ -614,6 +615,13 @@ function renderTable(){
       <td class="td-amount">${fmt(tx.liters)} ل</td>
       <td class="td-amount" style="color:#047857">${fmt(tx.total_amount)} ج.م</td>
       <td>${methodBadge(tx.verification_method)}</td>
+      <td>
+        ${tx.odometer_image_url
+          ? `<a href="${esc(tx.odometer_image_url)}" target="_blank" rel="noopener" title="عرض صورة العداد">
+               <img src="${esc(tx.odometer_image_url)}" alt="صورة العداد" style="width:44px;height:44px;object-fit:cover;border-radius:8px;border:1px solid #e5e7eb;display:block">
+             </a>`
+          : '<span class="td-muted">—</span>'}
+      </td>
       <td>
         ${statusBadge(tx.status)}
         ${tx.is_flagged?'<br><span class="badge badge-red" style="margin-top:3px;font-size:10px"><i class="fa-solid fa-triangle-exclamation" style="font-size:9px"></i> مشبوهة</span>':''}
@@ -729,6 +737,18 @@ function openDetail(index, scrollToReversal=false){
         <div class="detail-item"><dt>المسافة عن المحطة</dt><dd>${tx.distance_to_station_meters>0?fmt(tx.distance_to_station_meters)+' م':'—'}</dd></div>
       </dl>
     </div>
+
+    ${tx.odometer_image_url?`<div class="detail-section">
+      <div class="detail-section-title">صورة العداد</div>
+      <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+        <a href="${esc(tx.odometer_image_url)}" target="_blank" rel="noopener">
+          <img src="${esc(tx.odometer_image_url)}" alt="صورة العداد" style="width:200px;height:200px;object-fit:cover;border-radius:12px;border:1px solid #e5e7eb">
+        </a>
+        <a class="map-link" href="${esc(tx.odometer_image_url)}" target="_blank" rel="noopener">
+          <i class="fa-solid fa-up-right-from-square"></i> فتح الصورة بالحجم الكامل
+        </a>
+      </div>
+    </div>`:''}
 
     ${mapUrl?`<div class="detail-section">
       <div class="detail-section-title">الموقع الجغرافي</div>
