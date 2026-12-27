@@ -513,7 +513,7 @@ class MainActivity : AppCompatActivity() {
                     meterPhotoPermLauncher.launch(Manifest.permission.CAMERA)
                 }
             }
-            .setNegativeButton("تخطي") { _, _ ->
+            .setNegativeButton("إلغاء") { _, _ ->
                 callback(null)
             }
             .setCancelable(false)

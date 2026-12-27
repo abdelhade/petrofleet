@@ -119,58 +119,62 @@ class FuelingFlow(
         if (driverId == null)          { ui.showAlert("لا يوجد سائق محدد لهذه المركبة"); return }
         if (pin.length < 4)            { ui.showAlert("يرجى إدخال كود PIN السائق (4 إلى 6 أرقام)"); return }
 
-        ui.btnConfirmFueling.isEnabled = false
-        ui.btnConfirmFueling.text      = "جاري اعتماد العملية..."
-
-        gps.requestFresh { location ->
-            if (location == null) {
-                ui.btnConfirmFueling.isEnabled = true
-                ui.btnConfirmFueling.text      = "تأكيد التموين وخصم الرصيد"
-                ui.showAlert("يلزم تحديث GPS داخل المحطة قبل تأكيد التموين")
-                return@requestFresh
+        ui.requestMeterPhoto { photoFile ->
+            if (photoFile == null || !photoFile.exists()) {
+                ui.showAlert("يلزم تصوير شاشة العداد لتأكيد العملية")
+                return@requestMeterPhoto
             }
 
-            val vehicleId  = data.optJSONObject("vehicle")?.optInt("id") ?: 0
-            val fuelTypeId = data.optJSONObject("fuel_type")?.optInt("id") ?: 0
-            val method     = data.optString("verification_method", currentMode)
+            ui.btnConfirmFueling.isEnabled = false
+            ui.btnConfirmFueling.text      = "جاري اعتماد العملية..."
 
-            val fingerprint = listOf(
-                getCurrentUser()?.optInt("id", 0) ?: 0,
-                vehicleId, fuelTypeId,
-                String.format(Locale.US, "%.2f", liters),
-                driverId, method
-            ).joinToString("|")
-
-            val payload = JSONObject().apply {
-                put("idempotency_key",     session.fuelingIdempotencyKey(fingerprint))
-                put("vehicle_id",          vehicleId)
-                put("fuel_type_id",        fuelTypeId)
-                put("liters",              liters)
-                put("driver_id",           driverId)
-                put("driver_pin",          pin)
-                put("verification_method", method)
-                put("gps_lat",             location.latitude)
-                put("gps_lng",             location.longitude)
-                put("gps_captured_at",     location.time)
-                put("device_id",           getActiveDeviceCode() ?: "ANDROID-WORKER-APP")
-            }
-
-            api.post("/fueling/confirm", payload) { res ->
-                ui.btnConfirmFueling.isEnabled = true
-                ui.btnConfirmFueling.text      = "تأكيد التموين وخصم الرصيد"
-
-                if (!res.isSuccess) {
-                    ui.etDriverPin.setText("")
-                    ui.showAlert(res.message)
-                    return@post
+            gps.requestFresh { location ->
+                if (location == null) {
+                    ui.btnConfirmFueling.isEnabled = true
+                    ui.btnConfirmFueling.text      = "تأكيد التموين وخصم الرصيد"
+                    ui.showAlert("يلزم تحديث GPS داخل المحطة قبل تأكيد التموين")
+                    return@requestFresh
                 }
 
-                session.clearPendingFueling()
-                setGeoBadge(pending = false, within = true)
-                val tx = res.body.optJSONObject("transaction") ?: JSONObject()
-                onSuccess()
-                // اطلب تصوير شاشة العداد قبل إظهار الإيصال
-                ui.requestMeterPhoto { photoFile ->
+                val vehicleId  = data.optJSONObject("vehicle")?.optInt("id") ?: 0
+                val fuelTypeId = data.optJSONObject("fuel_type")?.optInt("id") ?: 0
+                val method     = data.optString("verification_method", currentMode)
+
+                val fingerprint = listOf(
+                    getCurrentUser()?.optInt("id", 0) ?: 0,
+                    vehicleId, fuelTypeId,
+                    String.format(Locale.US, "%.2f", liters),
+                    driverId, method
+                ).joinToString("|")
+
+                val fields = mapOf(
+                    "idempotency_key"     to session.fuelingIdempotencyKey(fingerprint),
+                    "vehicle_id"          to vehicleId.toString(),
+                    "fuel_type_id"        to fuelTypeId.toString(),
+                    "liters"              to liters.toString(),
+                    "driver_id"           to driverId.toString(),
+                    "driver_pin"          to pin,
+                    "verification_method" to method,
+                    "gps_lat"             to location.latitude.toString(),
+                    "gps_lng"             to location.longitude.toString(),
+                    "gps_captured_at"     to location.time.toString(),
+                    "device_id"           to (getActiveDeviceCode() ?: "ANDROID-WORKER-APP")
+                )
+
+                api.postMultipart("/fueling/confirm", fields, "odometer_image", photoFile) { res ->
+                    ui.btnConfirmFueling.isEnabled = true
+                    ui.btnConfirmFueling.text      = "تأكيد التموين وخصم الرصيد"
+
+                    if (!res.isSuccess) {
+                        ui.etDriverPin.setText("")
+                        ui.showAlert(res.message)
+                        return@postMultipart
+                    }
+
+                    session.clearPendingFueling()
+                    setGeoBadge(pending = false, within = true)
+                    val tx = res.body.optJSONObject("transaction") ?: JSONObject()
+                    onSuccess()
                     showReceiptDialog(tx, resetAfter = true, meterPhoto = photoFile)
                 }
             }
