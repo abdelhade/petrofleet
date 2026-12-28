@@ -1110,7 +1110,7 @@ class SuperAdminController extends Controller
 
     public function users(Request $request)
     {
-        $query = User::with(['company', 'station'])
+        $query = User::with(['company', 'station', 'roles', 'permissions'])
             ->where(function ($query) {
                 $query->whereNull('company_id')
                     ->orWhereHas('company');
@@ -1118,7 +1118,11 @@ class SuperAdminController extends Controller
             ->orderBy('id');
 
         if ($request->filled('role')) {
-            $query->where('role', $request->role);
+            if ($request->role === 'custom') {
+                $query->whereNull('role');
+            } else {
+                $query->where('role', $request->role);
+            }
         }
         if ($request->filled('company_id')) {
             $query->where('company_id', (int) $request->company_id);
@@ -1134,7 +1138,68 @@ class SuperAdminController extends Controller
             });
         }
 
-        return response()->json(['success' => true, 'data' => $query->paginate(25)]);
+        $paginated = $query->paginate(25);
+        $paginated->getCollection()->transform(function (User $user) {
+            $arr = $user->toArray();
+            $arr['direct_permissions'] = $user->permissions->pluck('name')->values()->all();
+            $arr['role_display'] = $user->role ?: ('صلاحيات مخصصة ('.count($arr['direct_permissions']).')');
+            return $arr;
+        });
+
+        return response()->json(['success' => true, 'data' => $paginated]);
+    }
+
+    public function permissions()
+    {
+        $labels = [
+            'admin.manage' => 'إدارة النظام بالكامل',
+            'company.manage' => 'إدارة الشركات',
+            'station.manage' => 'إدارة المحطات',
+            'worker.operate' => 'تشغيل العامل ونقطة البيع POS',
+            'vehicle.manage' => 'إدارة المركبات',
+            'driver.manage' => 'إدارة السائقين',
+            'nfc.manage' => 'إدارة بطاقات NFC',
+            'fuel.manage' => 'إدارة الوقود والأسعار',
+            'transaction.view' => 'عرض سجل التفويلات',
+            'transaction.reverse' => 'عكس عمليات التفويل',
+            'ledger.view' => 'عرض كشوف الحسابات',
+            'report.view' => 'عرض التقارير',
+            'audit.view' => 'عرض سجل التدقيق',
+        ];
+
+        $permissions = \Spatie\Permission\Models\Permission::orderBy('id')
+            ->get()
+            ->map(fn ($p) => [
+                'name' => $p->name,
+                'label' => $labels[$p->name] ?? $p->name,
+            ]);
+
+        $roles = \Spatie\Permission\Models\Role::with('permissions')
+            ->get()
+            ->mapWithKeys(fn ($r) => [
+                $r->name => $r->permissions->pluck('name')->values()->all(),
+            ]);
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'permissions' => $permissions,
+                'role_permissions' => $roles,
+            ],
+        ]);
+    }
+
+    public function showUser($id)
+    {
+        $user = User::with(['company', 'station', 'roles', 'permissions'])->findOrFail($id);
+
+        return response()->json([
+            'success' => true,
+            'data' => array_merge($user->toArray(), [
+                'direct_permissions' => $user->permissions->pluck('name')->values()->all(),
+                'roles' => $user->roles->pluck('name')->values()->all(),
+            ]),
+        ]);
     }
 
     public function workers(Request $request)
@@ -1298,26 +1363,44 @@ class SuperAdminController extends Controller
     {
         $request->merge([
             'username' => trim((string) $request->input('username')),
+            'role' => trim((string) $request->input('role', '')) !== '' ? trim((string) $request->input('role')) : null,
         ]);
 
-        $role = (string) $request->input('role');
+        $role = $request->input('role');
+        $scopeRules = $role !== null
+            ? $this->userScopeRules((string) $role)
+            : [
+                'company_id' => ['nullable', 'integer', Rule::exists('companies', 'id')->whereNull('deleted_at')],
+                'station_id' => 'nullable|integer|exists:stations,id',
+            ];
+
         $validated = $request->validate([
-            'role' => 'required|in:super_admin,company_admin,station_admin,attendant,worker',
+            'role' => 'nullable|in:super_admin,company_admin,station_admin,attendant,worker',
+            'permissions' => 'nullable|array',
+            'permissions.*' => 'string|exists:permissions,name',
             'username' => 'required|string|max:100',
             'password' => 'required|string|min:6|max:255',
             'full_name' => 'required|string|max:150',
             'phone' => 'nullable|string|max:50',
             'status' => 'nullable|in:active,suspended',
-            ...$this->userScopeRules($role),
+            ...$scopeRules,
         ]);
+
+        $directPermissions = array_values(array_unique($validated['permissions'] ?? []));
+        if ($role === null && $directPermissions === []) {
+            return response()->json([
+                'success' => false,
+                'message' => 'يجب اختيار دور للمستخدم أو تحديد صلاحية واحدة على الأقل.',
+            ], 422);
+        }
 
         if ($conflict = $this->usernameConflictResponse($validated['username'])) {
             return $conflict;
         }
 
-        return DB::transaction(function () use ($request, $validated) {
+        return DB::transaction(function () use ($request, $validated, $role, $directPermissions) {
             $user = User::createWithCredentials([
-                'role' => $validated['role'],
+                'role' => $role,
                 'company_id' => $validated['company_id'] ?? null,
                 'station_id' => $validated['station_id'] ?? null,
                 'username' => $validated['username'],
@@ -1327,6 +1410,13 @@ class SuperAdminController extends Controller
                 'status' => $validated['status'] ?? 'active',
             ]);
 
+            if ($role === null) {
+                $user->syncRoles([]);
+                $user->syncPermissions($directPermissions);
+            } elseif ($directPermissions !== []) {
+                $user->syncPermissions($directPermissions);
+            }
+
             AuditService::record(
                 $request,
                 'user.created',
@@ -1334,6 +1424,7 @@ class SuperAdminController extends Controller
                 $user->id,
                 [
                     'role' => $user->role,
+                    'direct_permissions' => $directPermissions,
                     'company_id' => $user->company_id,
                     'station_id' => $user->station_id,
                 ]
@@ -1357,41 +1448,66 @@ class SuperAdminController extends Controller
         }
 
         $roleSubmitted = $request->exists('role');
-        $role = (string) $request->input('role', $user->role);
+        if ($roleSubmitted) {
+            $rawRole = trim((string) $request->input('role', ''));
+            $request->merge(['role' => $rawRole !== '' ? $rawRole : null]);
+        }
+        $role = $roleSubmitted ? $request->input('role') : $user->role;
+        $permissionsSubmitted = $request->exists('permissions');
 
         $rules = [
             'status' => 'nullable|in:active,suspended',
             'full_name' => 'nullable|string|max:150',
             'phone' => 'nullable|string|max:50',
+            'permissions' => 'nullable|array',
+            'permissions.*' => 'string|exists:permissions,name',
             'username' => [
                 'sometimes',
                 'required',
                 'string',
                 'max:100',
             ],
-            'password' => 'sometimes|nullable|string|min:8|max:255',
+            'password' => 'sometimes|nullable|string|min:6|max:255',
         ];
 
         if ($roleSubmitted) {
-            $rules['role'] = 'required|in:super_admin,company_admin,station_admin,attendant,worker';
-            $rules = array_merge($rules, $this->userScopeRules($role));
+            $rules['role'] = 'nullable|in:super_admin,company_admin,station_admin,attendant,worker';
+            $scopeRules = $role !== null
+                ? $this->userScopeRules((string) $role)
+                : [
+                    'company_id' => ['nullable', 'integer', Rule::exists('companies', 'id')->whereNull('deleted_at')],
+                    'station_id' => 'nullable|integer|exists:stations,id',
+                ];
+            $rules = array_merge($rules, $scopeRules);
         } else {
             $rules['company_id'] = 'prohibited';
             $rules['station_id'] = 'prohibited';
         }
 
         $validated = $request->validate($rules);
+
+        $directPermissions = $permissionsSubmitted
+            ? array_values(array_unique($validated['permissions'] ?? []))
+            : $user->permissions()->pluck('name')->all();
+
+        if ($role === null && $directPermissions === []) {
+            return response()->json([
+                'success' => false,
+                'message' => 'يجب اختيار دور للمستخدم أو تحديد صلاحية واحدة على الأقل.',
+            ], 422);
+        }
+
         if (isset($validated['username']) && ($conflict = $this->usernameConflictResponse($validated['username'], $user->id))) {
             return $conflict;
         }
         $before = $user->only(['username', 'full_name', 'phone', 'status', 'role', 'company_id', 'station_id']);
-        $passwordChanged = isset($validated['password']);
+        $passwordChanged = !empty($validated['password']);
 
-        DB::transaction(function () use ($request, $user, $validated, $roleSubmitted, $before, $passwordChanged) {
+        DB::transaction(function () use ($request, $user, $validated, $roleSubmitted, $role, $permissionsSubmitted, $directPermissions, $before, $passwordChanged) {
             $user->fill($request->only(['username', 'full_name', 'phone', 'status']));
 
             if ($roleSubmitted) {
-                $user->role = $validated['role'];
+                $user->role = $role;
                 $user->company_id = $validated['company_id'] ?? null;
                 $user->station_id = $validated['station_id'] ?? null;
             }
@@ -1405,7 +1521,13 @@ class SuperAdminController extends Controller
             $user->save();
 
             if ($roleSubmitted) {
-                $user->syncRoles([$user->role]);
+                $user->syncRoles($role !== null ? [$role] : []);
+            }
+
+            if ($permissionsSubmitted) {
+                $user->syncPermissions($directPermissions);
+            } elseif ($roleSubmitted && $role !== null) {
+                $user->syncPermissions([]);
             }
 
             if ($passwordChanged) {
@@ -1420,6 +1542,7 @@ class SuperAdminController extends Controller
                 [
                     'before' => $before,
                     'after' => $user->only(['username', 'full_name', 'phone', 'status', 'role', 'company_id', 'station_id']),
+                    'direct_permissions' => $directPermissions,
                 ]
             );
         });

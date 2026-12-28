@@ -121,6 +121,7 @@
         ['الوقود والأسعار', '/admin/fuel-types', 'droplet'],
         ['سجل التفويلات', '/admin/transactions', 'receipt-text'],
         ['سجل التدقيق', '/admin/audit-logs', 'clipboard-list'],
+        ['الإعدادات', '/settings', 'settings'],
       ];
     } elseif ($currentUser?->hasRole('company_admin')) {
       $sidebarTitle = 'إدارة الشركة';
@@ -132,6 +133,7 @@
         ['المحفظة', '/company/wallet', 'wallet'],
         ['كشف الحساب', '/company/statement', 'file-text'],
         ['المعاملات', '/company/transactions', 'receipt-text'],
+        ['الإعدادات', '/settings', 'settings'],
       ];
     } else {
       $sidebarTitle = 'إدارة المحطة';
@@ -142,6 +144,7 @@
         ['أجهزة POS', '/station/devices', 'tablet'],
         ['الشيفت وPOS', '/worker/shift', 'credit-card'],
         ['سجل العامل', '/worker/history', 'history'],
+        ['الإعدادات', '/settings', 'settings'],
       ];
     }
   @endphp
@@ -339,7 +342,8 @@ const arabicColumns = {
   status:'الحالة', code:'الكود', latitude:'خط العرض', longitude:'خط الطول',
   archived_at:'تاريخ الأرشفة',
   geofence_radius_meters:'نطاق الجغرافية', username:'اسم المستخدم', full_name:'الاسم الكامل',
-  role:'الدور', company_id:'الشركة', station_id:'المحطة', station_name:'المحطة', plate_number:'رقم اللوحة',
+  role:'الدور',
+  role_display:'الدور / الصلاحيات', company_id:'الشركة', station_id:'المحطة', station_name:'المحطة', plate_number:'رقم اللوحة',
   company_name:'الشركة', model:'الطراز', fuel_type_id:'نوع الوقود', fuel_type_name:'نوع الوقود',
   max_liters_per_tx:'حد العملية (لتر)', daily_limit_liters:'الحد اليومي (لتر)',
   monthly_limit_liters:'الحد الشهري (لتر)', phone:'الهاتف', national_id:'الرقم القومي', is_locked:'مقفل',
@@ -369,8 +373,8 @@ const config = {
     ['geofence_radius_meters','نطاق الجغرافيا','number'],['city','المدينة','text'],['address','العنوان','text']
   ], createRequiredFields:['name','code','latitude','longitude'], create:'/super-admin/stations', update:'/super-admin/stations' },
   users: { endpoint:'/super-admin/users', columns:IS_ARCHIVED
-    ?['id','username','full_name','role','status','company_id','station_id','archived_at']
-    :['id','username','full_name','role','status','company_id','station_id'], fields:[
+    ?['id','username','full_name','role_display','status','company_id','station_id','archived_at']
+    :['id','username','full_name','role_display','status','company_id','station_id'], fields:[
     ['username','اسم المستخدم','text'],['password','كلمة المرور الجديدة (اختياري)','password'],
     ['full_name','الاسم','text'],['role','الدور','select:roles'],['company_id','الشركة','select:companies'],
     ['station_id','المحطة','select:stations'],['status','الحالة','select:active,suspended'],['phone','الهاتف','text']
@@ -932,23 +936,31 @@ async function openForm(row=null){
   // ---- نهاية المركبات المصرح بها ----
 
   if(RESOURCE==='users'){
+    const roleSelect=document.querySelector('#form-fields select[name="role"]');
+    const companySelect=document.querySelector('#form-fields select[name="company_id"]');
+    const stationSelect=document.querySelector('#form-fields select[name="station_id"]');
     const updateScopeFields=()=>{
+      if(!roleSelect)return;
       const role=roleSelect.value;
-      const companySelect=document.querySelector('#form-fields select[name="company_id"]');
-      const stationSelect=document.querySelector('#form-fields select[name="station_id"]');
-      const companyField=companySelect.closest('[data-user-scope]');
-      const stationField=stationSelect.closest('[data-user-scope]');
+      const companyField=companySelect?.closest('[data-user-scope]');
+      const stationField=stationSelect?.closest('[data-user-scope]');
       const needsCompany=role==='company_admin';
       const needsStation=['station_admin','attendant','worker'].includes(role);
-      companyField.hidden=!needsCompany;
-      companySelect.disabled=!needsCompany;
-      companySelect.required=needsCompany&&(creating||(c.requiredFields||[]).includes('company_id'));
-      stationField.hidden=!needsStation;
-      stationSelect.disabled=!needsStation;
-      stationSelect.required=needsStation&&(creating||(c.requiredFields||[]).includes('station_id'));
+      if(companyField)companyField.hidden=!needsCompany;
+      if(companySelect){
+        companySelect.disabled=!needsCompany;
+        companySelect.required=needsCompany&&(creating||(c.requiredFields||[]).includes('company_id'));
+      }
+      if(stationField)stationField.hidden=!needsStation;
+      if(stationSelect){
+        stationSelect.disabled=!needsStation;
+        stationSelect.required=needsStation&&(creating||(c.requiredFields||[]).includes('station_id'));
+      }
     };
-    roleSelect.addEventListener('change',updateScopeFields);
-    updateScopeFields();
+    if(roleSelect){
+      roleSelect.addEventListener('change',updateScopeFields);
+      updateScopeFields();
+    }
   }
   document.getElementById('crud-modal-title').textContent=
     `${creating?'إضافة':'تعديل'} — ${PAGE_TITLE}`;
@@ -956,7 +968,13 @@ async function openForm(row=null){
   window.PetroFleetAdminModal.getOrCreateInstance(document.getElementById('crud-modal')).show();
 }
 
-function editRow(index){openForm(rows[index]).catch(error=>showMessage(error.message,false))}
+function editRow(index){
+  if(RESOURCE==='users'&&rows[index]?.id){
+    window.location.href=`/admin/users/${rows[index].id}/edit`;
+    return;
+  }
+  openForm(rows[index]).catch(error=>showMessage(error.message,false));
+}
 
 async function archiveUser(index){
   const user=rows[index];
@@ -1199,6 +1217,10 @@ if(!config[RESOURCE]?.create||!Array.isArray(config[RESOURCE]?.createFields)){
 }
 newButton.addEventListener('click',()=>{
   if(!config[RESOURCE]?.create||!Array.isArray(config[RESOURCE]?.createFields))return;
+  if(RESOURCE==='users'){
+    window.location.href='/admin/users/create';
+    return;
+  }
   openForm().catch(error=>showMessage(error.message,false));
 });
 document.getElementById('cancel-btn').addEventListener('click',()=>window.PetroFleetAdminModal.getOrCreateInstance(document.getElementById('crud-modal')).hide());

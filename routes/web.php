@@ -52,6 +52,8 @@ Route::get('/dashboard', function () {
 })->middleware(['auth', 'permission:transaction.view']);
 
 Route::middleware('auth')->group(function () {
+    Route::view('/settings', 'settings')->name('settings');
+
     Route::middleware(['role:super_admin', 'permission:admin.manage'])->prefix('admin')->group(function () {
         Route::view('/', 'admin.index');
         Route::view('/companies', 'crud.resource', ['title' => 'إدارة الشركات', 'resource' => 'companies']);
@@ -68,6 +70,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/workers/{workerId}/statement', fn ($workerId) => view('admin.worker-statement', ['workerId' => $workerId]));
         Route::view('/stations', 'crud.resource', ['title' => 'إدارة المحطات', 'resource' => 'stations']);
         Route::view('/users', 'crud.resource', ['title' => 'إدارة المستخدمين', 'resource' => 'users']);
+        Route::view('/users/create', 'admin.user-form', ['mode' => 'create']);
+        Route::get('/users/{id}/edit', fn ($id) => view('admin.user-form', ['mode' => 'edit', 'userId' => (int) $id]));
         Route::view('/users/archived', 'crud.resource', [
             'title' => 'المستخدمون المؤرشفون',
             'resource' => 'users',
