@@ -93,8 +93,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var cardShiftActive: LinearLayout
     private lateinit var tvActiveDevice: TextView
     private lateinit var tvShiftStats: TextView
+    private lateinit var tvShiftOpeningMeter: TextView
     private lateinit var spinnerDevices: Spinner
     private lateinit var etOpeningCash: EditText
+    private lateinit var etOpeningMeter: EditText
 
     private lateinit var stepIdentify: LinearLayout
     private lateinit var stepFuel: LinearLayout
@@ -224,15 +226,18 @@ class MainActivity : AppCompatActivity() {
             context        = this,
             api            = api,
             ui             = ShiftUi(
-                spinnerDevices  = spinnerDevices,
-                etOpeningCash   = etOpeningCash,
-                cardShiftStart  = cardShiftStart,
-                cardShiftActive = cardShiftActive,
-                tvActiveDevice  = tvActiveDevice,
-                tvShiftPill     = tvShiftPill,
-                tvShiftStats    = tvShiftStats,
-                onError         = ::showAlert,
-                onSuccess       = ::showSuccess
+                spinnerDevices      = spinnerDevices,
+                etOpeningCash       = etOpeningCash,
+                etOpeningMeter      = etOpeningMeter,
+                cardShiftStart      = cardShiftStart,
+                cardShiftActive     = cardShiftActive,
+                tvActiveDevice      = tvActiveDevice,
+                tvShiftPill         = tvShiftPill,
+                tvShiftStats        = tvShiftStats,
+                tvShiftOpeningMeter = tvShiftOpeningMeter,
+                onError             = ::showAlert,
+                onSuccess           = ::showSuccess,
+                requestMeterPhoto   = ::requestMeterPhotoWithText
             ),
             onShiftChanged = { fueling.reset() }
         )
@@ -500,9 +505,21 @@ class MainActivity : AppCompatActivity() {
      * يستدعي [callback] بملف الصورة (أو null لو أُلغي/رُفض).
      */
     private fun requestMeterPhoto(callback: (java.io.File?) -> Unit) {
+        requestMeterPhotoWithText(
+            "📷 صوّر شاشة العداد",
+            "التقط صورة واضحة لشاشة عداد الوقود (البنزينة) بعد انتهاء التموين.\n\nتأكد من ظهور القراءة كاملةً في الصورة.",
+            callback
+        )
+    }
+
+    private fun requestMeterPhotoWithText(
+        title: String,
+        message: String,
+        callback: (java.io.File?) -> Unit
+    ) {
         AlertDialog.Builder(this)
-            .setTitle("📷 صوّر شاشة العداد")
-            .setMessage("التقط صورة واضحة لشاشة عداد الوقود (البنزينة) بعد انتهاء التموين.\n\nتأكد من ظهور القراءة كاملةً في الصورة.")
+            .setTitle(title)
+            .setMessage(message)
             .setPositiveButton("فتح الكاميرا") { _, _ ->
                 pendingMeterPhotoCallback = callback
                 if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
@@ -669,10 +686,12 @@ class MainActivity : AppCompatActivity() {
 
         cardShiftStart  = findViewById(R.id.cardShiftStart)
         cardShiftActive = findViewById(R.id.cardShiftActive)
-        tvActiveDevice  = findViewById(R.id.tvActiveDevice)
-        tvShiftStats    = findViewById(R.id.tvShiftStats)
-        spinnerDevices  = findViewById(R.id.spinnerDevices)
-        etOpeningCash   = findViewById(R.id.etOpeningCash)
+        tvActiveDevice      = findViewById(R.id.tvActiveDevice)
+        tvShiftStats        = findViewById(R.id.tvShiftStats)
+        tvShiftOpeningMeter = findViewById(R.id.tvShiftOpeningMeter)
+        spinnerDevices      = findViewById(R.id.spinnerDevices)
+        etOpeningCash       = findViewById(R.id.etOpeningCash)
+        etOpeningMeter      = findViewById(R.id.etOpeningMeter)
 
         stepIdentify    = findViewById(R.id.stepIdentify)
         stepFuel        = findViewById(R.id.stepFuel)

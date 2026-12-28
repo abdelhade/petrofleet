@@ -203,18 +203,35 @@ async function submitWorkerStartShift(e) {
 
   const deviceCode = document.getElementById('wa-device-select').value;
   const openingCash = parseFloat(document.getElementById('wa-opening-cash').value || '0') || 0;
+  const openingMeter = document.getElementById('wa-opening-meter')?.value?.trim() || '';
+  const openingPhoto = document.getElementById('wa-opening-meter-photo')?.files?.[0] || null;
   if (!deviceCode) {
     showWorkerAlert('يرجى اختيار جهاز POS معتمد لبدء الشيفت');
+    return;
+  }
+  if (!openingMeter) {
+    showWorkerAlert('يرجى إدخال قراءة العداد عند بداية الشيفت');
+    return;
+  }
+  if (!openingPhoto) {
+    showWorkerAlert('يرجى تصوير عداد بداية الشيفت');
     return;
   }
 
   const btn = document.getElementById('wa-start-shift-btn');
   btn.disabled = true;
 
-  const res = await waFetch(`${API_BASE}/worker/shift/start`, {
+  const fd = new FormData();
+  fd.append('device_code', deviceCode);
+  fd.append('opening_cash', String(openingCash));
+  fd.append('opening_meter_reading', openingMeter);
+  fd.append('opening_meter_image', openingPhoto);
+
+  const res = await fetch(`${API_BASE}/worker/shift/start`, {
     method: 'POST',
-    body: JSON.stringify({ device_code: deviceCode, opening_cash: openingCash }),
-  });
+    headers: { 'Accept': 'application/json', 'Authorization': `Bearer ${waState.token}` },
+    body: fd,
+  }).then(r => r.json()).catch(() => ({ success: false, message: 'تعذر الاتصال بالخادم' }));
 
   btn.disabled = false;
   if (!res.success) {
@@ -222,11 +239,36 @@ async function submitWorkerStartShift(e) {
     return;
   }
 
-  showWorkerAlert('تم بدء الشيفت بنجاح، يمكنك الآن استقبال السيارات', 'success');
+  showWorkerAlert(
+    res.message || 'تم بدء الشيفت بنجاح، يمكنك الآن استقبال السيارات',
+    res.discrepancy_detected ? 'warning' : 'success'
+  );
   await loadShiftAndDevices();
 }
 
+function updateWorkerCloseMeterDiff() {
+  const openMeter = waState.shift?.opening_meter_reading;
+  const closeVal = document.getElementById('wa-closing-meter')?.value;
+  const box = document.getElementById('wa-close-diff-box');
+  const valEl = document.getElementById('wa-close-diff-val');
+  if (!box || !valEl || openMeter === null || openMeter === undefined || !closeVal) {
+    if (box) { box.classList.add('hidden'); box.classList.remove('flex'); }
+    return;
+  }
+  const diff = Number(closeVal) - Number(openMeter);
+  box.classList.remove('hidden');
+  box.classList.add('flex');
+  valEl.textContent = `${diff.toFixed(2)} لتر`;
+}
+
 function openCloseShiftModal() {
+  const openEl = document.getElementById('wa-close-opening-meter');
+  if (openEl) {
+    const om = waState.shift?.opening_meter_reading;
+    openEl.textContent = om !== null && om !== undefined ? Number(om).toFixed(2) : 'غير مسجلة';
+  }
+  const diffBox = document.getElementById('wa-close-diff-box');
+  if (diffBox) { diffBox.classList.add('hidden'); diffBox.classList.remove('flex'); }
   const modal = document.getElementById('wa-close-shift-modal');
   modal.classList.remove('hidden');
   modal.classList.add('flex');
@@ -242,10 +284,27 @@ function closeModalById(id) {
 async function submitWorkerEndShift(e) {
   e.preventDefault();
   const closingCash = parseFloat(document.getElementById('wa-closing-cash').value || '0') || 0;
-  const res = await waFetch(`${API_BASE}/worker/shift/end`, {
+  const closingMeter = document.getElementById('wa-closing-meter')?.value?.trim() || '';
+  const closingPhoto = document.getElementById('wa-closing-meter-photo')?.files?.[0] || null;
+  if (!closingMeter) {
+    showWorkerAlert('يرجى إدخال قراءة العداد النهائية');
+    return;
+  }
+  if (!closingPhoto) {
+    showWorkerAlert('يرجى تصوير العداد النهائي');
+    return;
+  }
+
+  const fd = new FormData();
+  fd.append('closing_cash', String(closingCash));
+  fd.append('closing_meter_reading', closingMeter);
+  fd.append('closing_meter_image', closingPhoto);
+
+  const res = await fetch(`${API_BASE}/worker/shift/end`, {
     method: 'POST',
-    body: JSON.stringify({ closing_cash: closingCash }),
-  });
+    headers: { 'Accept': 'application/json', 'Authorization': `Bearer ${waState.token}` },
+    body: fd,
+  }).then(r => r.json()).catch(() => ({ success: false, message: 'تعذر الاتصال بالخادم' }));
 
   closeModalById('wa-close-shift-modal');
   if (!res.success) {

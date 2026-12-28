@@ -65,6 +65,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/companies/{companyId}/statement', fn ($companyId) => view('admin.company-statement', ['companyId' => $companyId]))
             ->middleware('permission:ledger.view');
         Route::view('/workers', 'crud.resource', ['title' => 'إدارة العمال', 'resource' => 'workers']);
+        Route::get('/workers/{workerId}/statement', fn ($workerId) => view('admin.worker-statement', ['workerId' => $workerId]));
         Route::view('/stations', 'crud.resource', ['title' => 'إدارة المحطات', 'resource' => 'stations']);
         Route::view('/users', 'crud.resource', ['title' => 'إدارة المستخدمين', 'resource' => 'users']);
         Route::view('/users/archived', 'crud.resource', [
@@ -76,6 +77,7 @@ Route::middleware('auth')->group(function () {
         Route::view('/drivers', 'crud.resource', ['title' => 'إدارة السائقين', 'resource' => 'drivers']);
         Route::view('/fuel-types', 'crud.resource', ['title' => 'أنواع الوقود والأسعار', 'resource' => 'fuel-types']);
         Route::view('/audit-logs', 'crud.resource', ['title' => 'سجل التدقيق', 'resource' => 'audit-logs']);
+        Route::view('/shifts', 'admin.shifts', ['title' => 'إدارة الشيفتات']);
         Route::view('/transactions', 'admin.transactions', ['title' => 'سجل التفويلات']);
     });
 

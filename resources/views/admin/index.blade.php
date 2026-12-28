@@ -16,6 +16,7 @@
         ['المحطات والأجهزة', '/admin/stations', 'fa-gas-pump'],
         ['المستخدمون', '/admin/users', 'fa-users'],
         ['العمال', '/admin/workers', 'fa-user-gear'],
+        ['الشيفتات', '/admin/shifts', 'fa-clock'],
         ['المركبات', '/admin/vehicles', 'fa-car'],
         ['السائقون', '/admin/drivers', 'fa-id-card'],
         ['الوقود والأسعار', '/admin/fuel-types', 'fa-droplet'],
