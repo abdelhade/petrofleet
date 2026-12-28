@@ -75,6 +75,7 @@ Route::prefix('v1')->group(function () {
             Route::patch('/stations/{id}', [SuperAdminController::class, 'updateStation']);
             Route::post('/attendants', [SuperAdminController::class, 'storeAttendant']);
             Route::get('/workers', [SuperAdminController::class, 'workers']);
+            Route::get('/workers/{id}/statement', [SuperAdminController::class, 'workerStatement']);
             Route::post('/workers', [SuperAdminController::class, 'storeWorker']);
             Route::patch('/workers/{id}', [SuperAdminController::class, 'updateWorker']);
             Route::delete('/workers/{id}', [SuperAdminController::class, 'destroyWorker']);
@@ -104,6 +105,9 @@ Route::prefix('v1')->group(function () {
 
             Route::get('/transactions', [SuperAdminController::class, 'transactions']);
             Route::post('/transactions/{id}/reverse', [SuperAdminController::class, 'reverseTransaction']);
+            Route::get('/shifts', [SuperAdminController::class, 'shifts']);
+            Route::post('/shifts/start', [SuperAdminController::class, 'startShift']);
+            Route::post('/shifts/{id}/end', [SuperAdminController::class, 'endShift']);
             Route::get('/reconciliation', [SuperAdminController::class, 'reconciliation']);
             Route::get('/companies/{id}/statement', [SuperAdminController::class, 'companyStatement']);
             Route::get('/reports', [ReportController::class, 'superAdmin']);

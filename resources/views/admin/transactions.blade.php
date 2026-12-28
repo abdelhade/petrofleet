@@ -225,6 +225,7 @@
       ['المحطات والأجهزة', '/admin/stations',     'fuel'],
       ['المستخدمون',       '/admin/users',        'users'],
       ['العمال',           '/admin/workers',      'hard-hat'],
+      ['الشيفتات',         '/admin/shifts',       'clock'],
       ['المركبات',         '/admin/vehicles',     'car-front'],
       ['السائقون',         '/admin/drivers',      'id-card'],
       ['الوقود والأسعار',  '/admin/fuel-types',   'droplet'],

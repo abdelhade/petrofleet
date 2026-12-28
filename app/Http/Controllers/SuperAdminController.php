@@ -1847,4 +1847,452 @@ class SuperAdminController extends Controller
             'data'    => StatementService::build($company, $from, $to, $type, $request->input('fuel_type_id'), $perPage),
         ]);
     }
+
+    // =========================================================================
+    // Worker Shifts Management (Start / End / Listing)
+    // =========================================================================
+
+    public function shifts(Request $request)
+    {
+        $query = WorkerShift::with([
+            'worker:id,full_name,username,station_id',
+            'station:id,name,code',
+            'device:id,device_code,name,station_id,status',
+        ])->orderByDesc('started_at')->orderByDesc('id');
+
+        if ($request->filled('status') && in_array($request->status, ['active', 'closed'], true)) {
+            $query->where('status', $request->status);
+        }
+        if ($request->filled('station_id')) {
+            $query->where('station_id', (int) $request->station_id);
+        }
+        if ($request->filled('worker_id')) {
+            $query->where('worker_id', (int) $request->worker_id);
+        }
+        if ($request->filled('date_from')) {
+            $query->whereDate('started_at', '>=', $request->date_from);
+        }
+        if ($request->filled('date_to')) {
+            $query->whereDate('started_at', '<=', $request->date_to);
+        }
+        if ($request->filled('search')) {
+            $s = trim((string) $request->search);
+            $query->where(function ($q) use ($s) {
+                $q->whereHas('worker', fn ($w) => $w->where('full_name', 'like', "%{$s}%")->orWhere('username', 'like', "%{$s}%"))
+                  ->orWhereHas('station', fn ($st) => $st->where('name', 'like', "%{$s}%"))
+                  ->orWhereHas('device', fn ($d) => $d->where('device_code', 'like', "%{$s}%")->orWhere('name', 'like', "%{$s}%"));
+            });
+        }
+
+        $perPage = min(max((int) ($request->per_page ?? 30), 10), 200);
+        $paginated = $query->paginate($perPage);
+
+        $statsQuery = WorkerShift::query();
+        if ($request->filled('station_id')) {
+            $statsQuery->where('station_id', (int) $request->station_id);
+        }
+        if ($request->filled('worker_id')) {
+            $statsQuery->where('worker_id', (int) $request->worker_id);
+        }
+        if ($request->filled('date_from')) {
+            $statsQuery->whereDate('started_at', '>=', $request->date_from);
+        }
+        if ($request->filled('date_to')) {
+            $statsQuery->whereDate('started_at', '<=', $request->date_to);
+        }
+
+        $stats = $statsQuery->selectRaw(
+            "COUNT(*) as total_shifts,
+             SUM(CASE WHEN status = 'active' AND ended_at IS NULL THEN 1 ELSE 0 END) as active_shifts,
+             SUM(CASE WHEN status = 'closed' OR ended_at IS NOT NULL THEN 1 ELSE 0 END) as closed_shifts,
+             COALESCE(SUM(opening_cash), 0) as total_opening_cash,
+             COALESCE(SUM(closing_cash), 0) as total_closing_cash"
+        )->first();
+
+        $totalSales = 0.0;
+        $totalMeterLiters = 0.0;
+        $discrepancyCount = 0;
+
+        $paginated->through(function (WorkerShift $shift) use (&$totalSales, &$totalMeterLiters, &$discrepancyCount) {
+            $endBound = $shift->ended_at ?? now();
+            $txSummary = FuelTransaction::where('station_id', $shift->station_id)
+                ->where('attendant_id', $shift->worker_id)
+                ->where('status', 'completed')
+                ->where('created_at', '>=', $shift->started_at)
+                ->where('created_at', '<=', $endBound)
+                ->selectRaw('COUNT(*) as tx_count, COALESCE(SUM(liters), 0) as liters, COALESCE(SUM(total_amount), 0) as sales')
+                ->first();
+
+            $sales = (float) ($txSummary->sales ?? 0);
+            $meterLiters = $shift->meterLiters();
+            $totalSales += $sales;
+            if ($meterLiters !== null && $meterLiters >= 0) {
+                $totalMeterLiters += $meterLiters;
+            }
+            if ($shift->has_meter_discrepancy) {
+                $discrepancyCount++;
+            }
+
+            return [
+                'id'                      => $shift->id,
+                'status'                  => ($shift->status === 'active' && !$shift->ended_at) ? 'active' : 'closed',
+                'worker_id'               => $shift->worker_id,
+                'worker_name'             => $shift->worker?->full_name ?: $shift->worker?->username ?: '—',
+                'worker_username'         => $shift->worker?->username,
+                'station_id'              => $shift->station_id,
+                'station_name'            => $shift->station?->name ?? '—',
+                'device_id'               => $shift->device_id,
+                'device_code'             => $shift->device?->device_code,
+                'device_name'             => $shift->device?->name,
+                'started_at'              => $shift->started_at?->toIso8601String(),
+                'ended_at'                => $shift->ended_at?->toIso8601String(),
+                'duration_minutes'        => $shift->started_at ? (int) $shift->started_at->diffInMinutes($endBound) : 0,
+                'opening_cash'            => (float) ($shift->opening_cash ?? 0),
+                'closing_cash'            => $shift->closing_cash !== null ? (float) $shift->closing_cash : null,
+                'opening_meter_reading'   => $shift->opening_meter_reading !== null ? (float) $shift->opening_meter_reading : null,
+                'closing_meter_reading'   => $shift->closing_meter_reading !== null ? (float) $shift->closing_meter_reading : null,
+                'opening_meter_image_url' => $shift->openingMeterImageUrl(),
+                'closing_meter_image_url' => $shift->closingMeterImageUrl(),
+                'meter_liters'            => $meterLiters,
+                'previous_shift_id'       => $shift->previous_shift_id,
+                'previous_closing_meter'  => $shift->previous_closing_meter !== null ? (float) $shift->previous_closing_meter : null,
+                'meter_discrepancy'       => (float) ($shift->meter_discrepancy ?? 0),
+                'has_meter_discrepancy'   => (bool) $shift->has_meter_discrepancy,
+                'discrepancy_note'        => $shift->discrepancy_note,
+                'tx_count'                => (int) ($txSummary->tx_count ?? 0),
+                'liters'                  => (float) ($txSummary->liters ?? 0),
+                'sales'                   => $sales,
+            ];
+        });
+
+        return response()->json([
+            'success' => true,
+            'stats'   => [
+                'total_shifts'       => (int) ($stats->total_shifts ?? 0),
+                'active_shifts'      => (int) ($stats->active_shifts ?? 0),
+                'closed_shifts'      => (int) ($stats->closed_shifts ?? 0),
+                'total_opening_cash' => (float) ($stats->total_opening_cash ?? 0),
+                'total_closing_cash' => (float) ($stats->total_closing_cash ?? 0),
+                'page_sales'         => $totalSales,
+                'page_meter_liters'  => round($totalMeterLiters, 2),
+                'discrepancy_count'  => $discrepancyCount,
+            ],
+            'data'    => $paginated,
+        ]);
+    }
+
+    public function startShift(Request $request)
+    {
+        $validated = $request->validate([
+            'worker_id'             => 'required|integer|exists:users,id',
+            'station_id'            => 'required|integer|exists:stations,id',
+            'device_id'             => 'nullable|integer|exists:pos_devices,id',
+            'opening_cash'          => 'nullable|numeric|min:0',
+            'opening_meter_reading' => 'nullable|numeric|min:0',
+            'opening_meter_image'   => 'nullable|image|max:20480',
+        ]);
+
+        $worker = User::findOrFail($validated['worker_id']);
+        $station = Station::findOrFail($validated['station_id']);
+
+        $existing = WorkerShift::where('worker_id', $worker->id)
+            ->where('status', 'active')
+            ->whereNull('ended_at')
+            ->first();
+
+        if ($existing) {
+            return response()->json([
+                'success' => false,
+                'code'    => 'SHIFT_ALREADY_ACTIVE',
+                'message' => 'هذا العامل لديه شيفت نشط بالفعل (#' . $existing->id . ')',
+            ], 409);
+        }
+
+        $device = null;
+        if (!empty($validated['device_id'])) {
+            $device = PosDevice::where('id', $validated['device_id'])
+                ->where('station_id', $station->id)
+                ->first();
+            if (!$device) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'جهاز POS المختار غير مرتبط بهذه المحطة',
+                ], 422);
+            }
+        }
+
+        $openingReading = isset($validated['opening_meter_reading']) && $validated['opening_meter_reading'] !== ''
+            ? round((float) $validated['opening_meter_reading'], 2)
+            : null;
+
+        $openingImagePath = $request->hasFile('opening_meter_image')
+            ? $request->file('opening_meter_image')->store('shift_meters', 'public')
+            : null;
+
+        $prevQuery = WorkerShift::where('station_id', $station->id)
+            ->where('status', 'closed')
+            ->whereNotNull('closing_meter_reading');
+        if ($device) {
+            $prevQuery->where('device_id', $device->id);
+        }
+        $prevShift = $prevQuery->orderByDesc('ended_at')->orderByDesc('id')->first();
+
+        $prevClosing = $prevShift ? round((float) $prevShift->closing_meter_reading, 2) : null;
+        $discrepancy = 0.0;
+        $hasDiscrepancy = false;
+        $discrepancyNote = null;
+
+        if ($openingReading !== null && $prevClosing !== null) {
+            $discrepancy = round($openingReading - $prevClosing, 2);
+            if (abs($discrepancy) > 0.009) {
+                $hasDiscrepancy = true;
+                $sign = $discrepancy > 0 ? '+' : '';
+                $discrepancyNote = "فرق في قراءة العداد عن إغلاق الشيفت السابق (#{$prevShift->id}): السابق {$prevClosing}، البداية {$openingReading}، الفرق {$sign}{$discrepancy}";
+            }
+        }
+
+        $shift = WorkerShift::create([
+            'worker_id'              => $worker->id,
+            'station_id'             => $station->id,
+            'device_id'              => $device?->id,
+            'previous_shift_id'      => $prevShift?->id,
+            'previous_closing_meter' => $prevClosing,
+            'meter_discrepancy'      => $discrepancy,
+            'has_meter_discrepancy'  => $hasDiscrepancy,
+            'discrepancy_note'       => $discrepancyNote,
+            'started_at'             => now(),
+            'opening_cash'           => $validated['opening_cash'] ?? 0,
+            'opening_meter_reading'  => $openingReading,
+            'opening_meter_image'    => $openingImagePath,
+            'status'                 => 'active',
+            'created_at'             => now(),
+        ]);
+
+        if ($device) {
+            $device->last_seen_at = now();
+            $device->save();
+        }
+
+        if ($hasDiscrepancy) {
+            NotificationService::notifyShiftMeterDiscrepancy($shift, $prevClosing, $openingReading, $discrepancy);
+        }
+
+        AuditService::log($request, 'shift.started_by_admin', 'worker_shift', $shift->id, null, [
+            'worker_id'             => $shift->worker_id,
+            'station_id'            => $shift->station_id,
+            'device_id'             => $shift->device_id,
+            'opening_cash'          => (float) $shift->opening_cash,
+            'opening_meter_reading' => $openingReading,
+            'has_meter_discrepancy' => $hasDiscrepancy,
+            'meter_discrepancy'     => $discrepancy,
+        ]);
+
+        return response()->json([
+            'success'              => true,
+            'message'              => $hasDiscrepancy
+                ? 'تم بدء الشيفت — تنبيه: يوجد فرق في قراءة العداد عن الشيفت السابق وتم إرسال إشعار للمدير'
+                : 'تم بدء الشيفت للعامل بنجاح',
+            'discrepancy_detected' => $hasDiscrepancy,
+            'data'                 => $shift->load(['worker:id,full_name,username', 'station:id,name', 'device:id,device_code,name']),
+        ], 201);
+    }
+
+    public function endShift(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'closing_cash'          => 'nullable|numeric|min:0',
+            'closing_meter_reading' => 'nullable|numeric|min:0',
+            'closing_meter_image'   => 'nullable|image|max:20480',
+        ]);
+
+        $shift = WorkerShift::findOrFail($id);
+        if ($shift->status !== 'active' || $shift->ended_at !== null) {
+            return response()->json([
+                'success' => false,
+                'code'    => 'SHIFT_NOT_ACTIVE',
+                'message' => 'هذا الشيفت مغلق بالفعل',
+            ], 409);
+        }
+
+        $closingReading = isset($validated['closing_meter_reading']) && $validated['closing_meter_reading'] !== ''
+            ? round((float) $validated['closing_meter_reading'], 2)
+            : null;
+
+        if ($closingReading !== null && $shift->opening_meter_reading !== null && $closingReading < (float) $shift->opening_meter_reading) {
+            return response()->json([
+                'success' => false,
+                'message' => 'قراءة العداد النهائية لا يمكن أن تكون أقل من قراءة البداية (' . $shift->opening_meter_reading . ')',
+            ], 422);
+        }
+
+        $before = [
+            'status'                => $shift->status,
+            'ended_at'              => $shift->ended_at?->toIso8601String(),
+            'closing_cash'          => $shift->closing_cash,
+            'closing_meter_reading' => $shift->closing_meter_reading,
+        ];
+
+        if ($request->hasFile('closing_meter_image')) {
+            $shift->closing_meter_image = $request->file('closing_meter_image')->store('shift_meters', 'public');
+        }
+
+        $shift->ended_at     = now();
+        $shift->closing_cash = $validated['closing_cash'] ?? 0;
+        if ($closingReading !== null) {
+            $shift->closing_meter_reading = $closingReading;
+        }
+        $shift->status       = 'closed';
+        $shift->save();
+
+        AuditService::log($request, 'shift.closed_by_admin', 'worker_shift', $shift->id, $before, [
+            'status'                => $shift->status,
+            'ended_at'              => $shift->ended_at?->toIso8601String(),
+            'closing_cash'          => (float) $shift->closing_cash,
+            'closing_meter_reading' => $shift->closing_meter_reading !== null ? (float) $shift->closing_meter_reading : null,
+            'meter_liters'          => $shift->meterLiters(),
+        ]);
+
+        return response()->json([
+            'success'      => true,
+            'message'      => 'تم إنهاء الشيفت بنجاح',
+            'meter_liters' => $shift->meterLiters(),
+            'data'         => $shift->load(['worker:id,full_name,username', 'station:id,name', 'device:id,device_code,name']),
+        ]);
+    }
+
+    /**
+     * كشف حساب تفصيلي للعامل (الشيفتات + قراءات العداد + النقدية + عمليات التموين)
+     * GET /super-admin/workers/{id}/statement?from=&to=
+     */
+    public function workerStatement(Request $request, $id): \Illuminate\Http\JsonResponse
+    {
+        $request->validate([
+            'from' => 'nullable|date',
+            'to'   => 'nullable|date|after_or_equal:from',
+        ]);
+
+        $worker = User::with('station:id,name')->findOrFail($id);
+        $from   = $request->filled('from') ? $request->input('from') : null;
+        $to     = $request->filled('to') ? $request->input('to') : null;
+
+        $shiftsQuery = WorkerShift::with([
+            'station:id,name',
+            'device:id,device_code,name',
+        ])->where('worker_id', $worker->id)->orderByDesc('started_at')->orderByDesc('id');
+
+        $txQuery = FuelTransaction::with([
+            'company:id,name',
+            'vehicle:id,plate_number',
+            'driver:id,name',
+            'fuelType:id,name',
+            'station:id,name',
+        ])->where('attendant_id', $worker->id)->where('status', 'completed')->orderByDesc('created_at');
+
+        if ($from) {
+            $shiftsQuery->whereDate('started_at', '>=', $from);
+            $txQuery->whereDate('created_at', '>=', $from);
+        }
+        if ($to) {
+            $shiftsQuery->whereDate('started_at', '<=', $to);
+            $txQuery->whereDate('created_at', '<=', $to);
+        }
+
+        $shifts = $shiftsQuery->get();
+        $transactions = $txQuery->limit(500)->get();
+
+        $totalOpeningCash = 0.0;
+        $totalClosingCash = 0.0;
+        $totalMeterLiters = 0.0;
+        $discrepancyCount = 0;
+
+        $shiftRows = $shifts->map(function (WorkerShift $shift) use (
+            &$totalOpeningCash,
+            &$totalClosingCash,
+            &$totalMeterLiters,
+            &$discrepancyCount
+        ) {
+            $openingCash = (float) ($shift->opening_cash ?? 0);
+            $closingCash = $shift->closing_cash !== null ? (float) $shift->closing_cash : null;
+            $meterLiters = $shift->meterLiters();
+
+            $totalOpeningCash += $openingCash;
+            if ($closingCash !== null) {
+                $totalClosingCash += $closingCash;
+            }
+            if ($meterLiters !== null && $meterLiters >= 0) {
+                $totalMeterLiters += $meterLiters;
+            }
+            if ($shift->has_meter_discrepancy) {
+                $discrepancyCount++;
+            }
+
+            return [
+                'id'                      => $shift->id,
+                'status'                  => ($shift->status === 'active' && !$shift->ended_at) ? 'active' : 'closed',
+                'station_name'            => $shift->station?->name ?? '—',
+                'device_code'             => $shift->device?->device_code,
+                'started_at'              => $shift->started_at?->toIso8601String(),
+                'ended_at'                => $shift->ended_at?->toIso8601String(),
+                'opening_meter_reading'   => $shift->opening_meter_reading !== null ? (float) $shift->opening_meter_reading : null,
+                'closing_meter_reading'   => $shift->closing_meter_reading !== null ? (float) $shift->closing_meter_reading : null,
+                'opening_meter_image_url' => $shift->openingMeterImageUrl(),
+                'closing_meter_image_url' => $shift->closingMeterImageUrl(),
+                'meter_liters'            => $meterLiters,
+                'opening_cash'            => $openingCash,
+                'closing_cash'            => $closingCash,
+                'has_meter_discrepancy'   => (bool) $shift->has_meter_discrepancy,
+                'meter_discrepancy'       => (float) ($shift->meter_discrepancy ?? 0),
+                'discrepancy_note'        => $shift->discrepancy_note,
+            ];
+        })->values();
+
+        $txTotalsQuery = FuelTransaction::where('attendant_id', $worker->id)->where('status', 'completed');
+        if ($from) $txTotalsQuery->whereDate('created_at', '>=', $from);
+        if ($to) $txTotalsQuery->whereDate('created_at', '<=', $to);
+        $txTotals = $txTotalsQuery->selectRaw(
+            'COUNT(*) as tx_count, COALESCE(SUM(liters), 0) as tx_liters, COALESCE(SUM(total_amount), 0) as total_sales'
+        )->first();
+
+        $txRows = $transactions->map(fn (FuelTransaction $tx) => [
+            'id'               => $tx->id,
+            'transaction_code' => $tx->transaction_code,
+            'created_at'       => $tx->created_at?->toIso8601String(),
+            'company_name'     => $tx->company?->name ?? '—',
+            'plate_number'     => $tx->vehicle?->plate_number ?? '—',
+            'driver_name'      => $tx->driver?->name ?? '—',
+            'fuel_type_name'   => $tx->fuelType?->name ?? '—',
+            'station_name'     => $tx->station?->name ?? '—',
+            'liters'           => (float) $tx->liters,
+            'total_amount'     => (float) $tx->total_amount,
+            'verification_method' => $tx->verification_method,
+        ])->values();
+
+        return response()->json([
+            'success' => true,
+            'data'    => [
+                'worker' => [
+                    'id'           => $worker->id,
+                    'full_name'    => $worker->full_name ?: $worker->username,
+                    'username'     => $worker->username,
+                    'station_name' => $worker->station?->name ?? '—',
+                    'status'       => $worker->status,
+                ],
+                'period' => ['from' => $from, 'to' => $to],
+                'summary' => [
+                    'total_shifts'       => $shifts->count(),
+                    'active_shifts'      => $shiftRows->where('status', 'active')->count(),
+                    'closed_shifts'      => $shiftRows->where('status', 'closed')->count(),
+                    'discrepancy_count'  => $discrepancyCount,
+                    'tx_count'           => (int) ($txTotals->tx_count ?? 0),
+                    'tx_liters'          => round((float) ($txTotals->tx_liters ?? 0), 2),
+                    'meter_liters'       => round($totalMeterLiters, 2),
+                    'total_sales'        => round((float) ($txTotals->total_sales ?? 0), 2),
+                    'total_opening_cash' => round($totalOpeningCash, 2),
+                    'total_closing_cash' => round($totalClosingCash, 2),
+                ],
+                'shifts'       => $shiftRows,
+                'transactions' => $txRows,
+            ],
+        ]);
+    }
 }

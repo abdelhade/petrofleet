@@ -83,6 +83,14 @@
             <label for="wa-opening-cash" class="block font-bold text-neutral-700 mb-1">عهدة بداية الشيفت (ج.م)</label>
             <input type="number" id="wa-opening-cash" min="0" step="0.01" value="0" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2 text-xs font-mono font-bold text-neutral-900 focus:outline-none focus:border-[#0047AB]">
           </div>
+          <div>
+            <label for="wa-opening-meter" class="block font-bold text-neutral-700 mb-1">قراءة العداد عند بداية الشيفت *</label>
+            <input type="number" id="wa-opening-meter" min="0" step="0.01" required placeholder="أدخل قراءة العداد" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2 text-xs font-mono font-bold text-neutral-900 focus:outline-none focus:border-[#0047AB]">
+          </div>
+          <div>
+            <label for="wa-opening-meter-photo" class="block font-bold text-neutral-700 mb-1">صورة عداد بداية الشيفت *</label>
+            <input type="file" id="wa-opening-meter-photo" accept="image/*" capture="environment" required class="w-full bg-neutral-50 border border-dashed border-neutral-300 rounded-xl px-3 py-2 text-[11px] font-bold text-neutral-700">
+          </div>
           <button type="submit" id="wa-start-shift-btn" class="w-full bg-[#0047AB] hover:bg-neutral-900 text-white font-extrabold py-3 rounded-xl text-xs flex items-center justify-center gap-2 transition">
             <i data-lucide="play" class="w-4 h-4"></i>
             بدء الشيفت الآن
@@ -481,9 +489,25 @@
         </button>
       </div>
       <form onsubmit="submitWorkerEndShift(event)" class="space-y-3 text-xs">
+        <div class="bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 flex items-center justify-between">
+          <span class="text-neutral-600 font-bold">قراءة بداية الشيفت:</span>
+          <span id="wa-close-opening-meter" class="font-mono font-black text-neutral-900">—</span>
+        </div>
         <div>
-          <label for="wa-closing-cash" class="block font-bold text-neutral-700 mb-1">النقدية عند الإغلاق (ج.م)</label>
-          <input type="number" id="wa-closing-cash" min="0" step="0.01" value="0" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2 font-mono font-bold">
+          <label for="wa-closing-meter" class="block font-bold text-neutral-700 mb-1">قراءة العداد النهائية *</label>
+          <input type="number" id="wa-closing-meter" min="0" step="0.01" required oninput="updateWorkerCloseMeterDiff()" placeholder="أدخل القراءة النهائية" class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2 font-mono font-bold">
+        </div>
+        <div id="wa-close-diff-box" class="hidden bg-blue-50 border border-blue-200 rounded-xl px-3 py-2 items-center justify-between text-[#0047AB] font-extrabold">
+          <span>لترات العداد (تلقائي):</span>
+          <span id="wa-close-diff-val" class="font-mono">0.00 لتر</span>
+        </div>
+        <div>
+          <label for="wa-closing-cash" class="block font-bold text-neutral-700 mb-1">النقدية المستلمة عند الإغلاق (ج.م) *</label>
+          <input type="number" id="wa-closing-cash" min="0" step="0.01" value="0" required class="w-full bg-neutral-50 border border-neutral-300 rounded-xl px-3 py-2 font-mono font-bold">
+        </div>
+        <div>
+          <label for="wa-closing-meter-photo" class="block font-bold text-neutral-700 mb-1">صورة العداد النهائية *</label>
+          <input type="file" id="wa-closing-meter-photo" accept="image/*" capture="environment" required class="w-full bg-neutral-50 border border-dashed border-neutral-300 rounded-xl px-3 py-2 text-[11px] font-bold text-neutral-700">
         </div>
         <div class="flex gap-2 pt-1">
           <button type="button" onclick="closeModalById('wa-close-shift-modal')" class="flex-1 py-2.5 bg-neutral-100 rounded-xl font-bold text-neutral-700">إلغاء</button>

@@ -7,6 +7,7 @@ use App\Models\Driver;
 use App\Models\FuelTransaction;
 use App\Models\User;
 use App\Models\Vehicle;
+use App\Models\WorkerShift;
 use App\Notifications\DepositReceived;
 use App\Notifications\FuelPriceUpdated;
 use App\Notifications\FuelTransactionCompleted;
@@ -14,6 +15,7 @@ use App\Notifications\LowBalanceAlert;
 use App\Notifications\NewCompanyRegistered;
 use App\Notifications\NewDriverAdded;
 use App\Notifications\NewVehicleAdded;
+use App\Notifications\ShiftMeterDiscrepancy;
 use App\Notifications\TransactionFlagged;
 use App\Notifications\TransactionReversed;
 use Illuminate\Support\Facades\Log;
@@ -195,6 +197,29 @@ class NotificationService
         // super_admin دائماً يُعلَم بأي تغيير في الأسعار
         foreach (self::superAdmins() as $admin) {
             self::send($admin, $notification);
+        }
+    }
+
+    /**
+     * إشعار وجود خلاف بين قراءة بداية الشيفت ونهاية الشيفت السابق → super_admin + station_admin للمحطة.
+     */
+    public static function notifyShiftMeterDiscrepancy(
+        WorkerShift $shift,
+        float       $previousClosing,
+        float       $openingReading,
+        float       $discrepancy
+    ): void {
+        $shift->loadMissing(['worker', 'station', 'device']);
+        $notification = new ShiftMeterDiscrepancy($shift, $previousClosing, $openingReading, $discrepancy);
+
+        $recipients = self::superAdmins();
+        $stationAdmins = User::where('station_id', $shift->station_id)
+            ->where('role', 'station_admin')
+            ->where('status', 'active')
+            ->get();
+
+        foreach ($recipients->merge($stationAdmins)->unique('id') as $manager) {
+            self::send($manager, $notification);
         }
     }
 

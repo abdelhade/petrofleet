@@ -115,6 +115,7 @@
         ['المحطات والأجهزة', '/admin/stations', 'fuel'],
         ['المستخدمون', '/admin/users', 'users'],
         ['العمال', '/admin/workers', 'hard-hat'],
+        ['الشيفتات', '/admin/shifts', 'clock'],
         ['المركبات', '/admin/vehicles', 'car-front'],
         ['السائقون', '/admin/drivers', 'id-card'],
         ['الوقود والأسعار', '/admin/fuel-types', 'droplet'],
@@ -724,7 +725,9 @@ function renderTable(c,data){
     ${canArchiveCompany?`<button class="action-icon-button action-icon-button--delete" type="button" onclick="archiveCompany(${i})" title="حذف الشركة إلى الأرشيف" aria-label="حذف الشركة إلى الأرشيف"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>`:''}
     ${canArchiveUser?`<button class="action-icon-button action-icon-button--delete" type="button" onclick="archiveUser(${i})" title="حذف المستخدم إلى الأرشيف" aria-label="حذف المستخدم إلى الأرشيف"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>`:''}
     ${canToggleCompanyStatus?`<button class="action-icon-button action-icon-button--toggle" type="button" onclick="toggleCompanyStatus(${i})" title="${r.status==='active'?'تعطيل الشركة':'تفعيل الشركة'}" aria-label="${r.status==='active'?'تعطيل الشركة':'تفعيل الشركة'}"><i class="fa-solid ${r.status==='active'?'fa-ban':'fa-circle-check'}" aria-hidden="true"></i></button>`:''}
-    ${canArchiveCompany?`<a class="action-icon-button action-icon-button--view" href="/admin/companies/${r.id}/statement" title="كشف الحساب" aria-label="كشف الحساب" style="text-decoration:none"><i class="fa-solid fa-file-invoice-dollar" aria-hidden="true"></i></a>`:''}    ${canRestoreCompany?`<button class="action-icon-button action-icon-button--restore" type="button" onclick="restoreCompany(${i})" title="استعادة الشركة" aria-label="استعادة الشركة"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i></button>`:''}
+    ${canArchiveCompany?`<a class="action-icon-button action-icon-button--view" href="/admin/companies/${r.id}/statement" title="كشف الحساب" aria-label="كشف الحساب" style="text-decoration:none"><i class="fa-solid fa-file-invoice-dollar" aria-hidden="true"></i></a>`:''}
+    ${RESOURCE==='workers'?`<a class="action-icon-button action-icon-button--view" href="/admin/workers/${r.id}/statement" title="كشف حساب العامل" aria-label="كشف حساب العامل" style="text-decoration:none"><i class="fa-solid fa-file-invoice-dollar" aria-hidden="true"></i></a>`:''}
+    ${canRestoreCompany?`<button class="action-icon-button action-icon-button--restore" type="button" onclick="restoreCompany(${i})" title="استعادة الشركة" aria-label="استعادة الشركة"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i></button>`:''}
     ${canRestoreUser?`<button class="action-icon-button action-icon-button--restore" type="button" onclick="restoreUser(${i})" title="استعادة المستخدم" aria-label="استعادة المستخدم"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i></button>`:''}
     ${canRestoreCompany&&r.can_force_delete?`<button class="action-icon-button action-icon-button--delete" type="button" onclick="forceDeleteCompany(${i})" title="مسح نهائي" aria-label="مسح نهائي"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>`:''}</div></td>
     </tr>`).join(''):`<tr><td colspan="${c.columns.length+1}">لا توجد بيانات</td></tr>`;
