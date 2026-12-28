@@ -231,6 +231,7 @@
       ['الوقود والأسعار',  '/admin/fuel-types',   'droplet'],
       ['سجل التفويلات',    '/admin/transactions', 'receipt-text'],
       ['سجل التدقيق',      '/admin/audit-logs',   'clipboard-list'],
+      ['الإعدادات',        '/settings',           'settings'],
     ];
   @endphp
   <aside id="admin-sidebar" class="sidebar offcanvas-md offcanvas-start" tabindex="-1" aria-labelledby="sidebar-title">

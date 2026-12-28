@@ -91,10 +91,10 @@ class AuthController extends Controller
             ], 403);
         }
 
-        if ($user->getRoleNames()->isEmpty()) {
+        if ($user->getRoleNames()->isEmpty() && $user->getAllPermissions()->isEmpty()) {
             return response()->json([
                 'success' => false,
-                'message' => 'الحساب غير مرتبط بدور، يرجى مراجعة إدارة النظام',
+                'message' => 'الحساب غير مرتبط بدور أو صلاحيات، يرجى مراجعة إدارة النظام',
             ], 403);
         }
 
@@ -113,16 +113,18 @@ class AuthController extends Controller
     private function createLoginResponse(User $user): JsonResponse
     {
         $roles = $user->getRoleNames()->all();
-        $token = $user->createToken('petrofleet-token', $roles)->plainTextToken;
+        $permissions = $user->getAllPermissions()->pluck('name')->all();
+        $abilities = $roles !== [] ? $roles : $permissions;
+        $token = $user->createToken('petrofleet-token', $abilities)->plainTextToken;
 
         return response()->json([
             'success' => true,
             'token' => $token,
             'user' => [
                 'id' => $user->id,
-                'role' => $roles[0],
+                'role' => $roles[0] ?? null,
                 'roles' => $roles,
-                'permissions' => $user->getAllPermissions()->pluck('name')->all(),
+                'permissions' => $permissions,
                 'username' => $user->username,
                 'full_name' => $user->full_name,
                 'company_id' => $user->company_id,
@@ -131,6 +133,33 @@ class AuthController extends Controller
                 'billing_type' => $user->company?->billing_type,
                 'station_id' => $user->station_id,
                 'station_name' => $user->station?->name,
+            ],
+        ]);
+    }
+
+    public function updateProfile(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'full_name' => 'required|string|max:150',
+            'phone' => 'nullable|string|max:30',
+        ]);
+
+        $user = $request->user();
+        $user->full_name = trim($validated['full_name']);
+        $user->phone = isset($validated['phone']) && trim($validated['phone']) !== ''
+            ? trim($validated['phone'])
+            : null;
+        $user->syncLegacyAuthenticationColumns();
+        $user->save();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'تم تحديث بيانات الحساب بنجاح',
+            'user' => [
+                'id' => $user->id,
+                'full_name' => $user->full_name,
+                'phone' => $user->phone,
+                'username' => $user->username,
             ],
         ]);
     }

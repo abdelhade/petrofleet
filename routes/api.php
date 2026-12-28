@@ -36,6 +36,7 @@ Route::prefix('v1')->group(function () {
     // Protected Routes (Sanctum)
     Route::middleware(['auth:sanctum', 'throttle:120,1'])->group(function () {
         Route::get('/auth/me', [AuthController::class, 'me']);
+        Route::patch('/auth/profile', [AuthController::class, 'updateProfile']);
         Route::post('/auth/logout', [AuthController::class, 'logout']);
         Route::post('/auth/change-password', [AuthController::class, 'changePassword']);
         Route::get('/auth/mfa/setup', [AuthController::class, 'mfaSetup']);
@@ -92,6 +93,8 @@ Route::prefix('v1')->group(function () {
             Route::patch('/drivers/{id}', [SuperAdminController::class, 'updateDriver']);
             Route::get('/users', [SuperAdminController::class, 'users']);
             Route::get('/users/archived', [SuperAdminController::class, 'archivedUsers']);
+            Route::get('/permissions', [SuperAdminController::class, 'permissions']);
+            Route::get('/users/{id}', [SuperAdminController::class, 'showUser']);
             Route::post('/users', [SuperAdminController::class, 'storeUser']);
             Route::patch('/users/{id}', [SuperAdminController::class, 'updateUser']);
             Route::delete('/users/{id}', [SuperAdminController::class, 'archiveUser']);

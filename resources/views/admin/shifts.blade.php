@@ -164,6 +164,7 @@
       ['الوقود والأسعار',  '/admin/fuel-types',   'droplet'],
       ['سجل التفويلات',    '/admin/transactions', 'receipt-text'],
       ['سجل التدقيق',      '/admin/audit-logs',   'clipboard-list'],
+      ['الإعدادات',        '/settings',           'settings'],
     ];
   @endphp
 
