@@ -25,7 +25,6 @@ class LoginActivity : AppCompatActivity() {
     private lateinit var layoutMfa: LinearLayout
     private lateinit var layoutStaffCredentials: LinearLayout
     private lateinit var layoutDriverCredentials: LinearLayout
-    private lateinit var layoutDemoButtons: LinearLayout
     private lateinit var tvAlert: TextView
     private lateinit var btnLogin: Button
     private lateinit var btnStaffMode: Button
@@ -57,7 +56,6 @@ class LoginActivity : AppCompatActivity() {
         layoutMfa = findViewById(R.id.layoutMfa)
         layoutStaffCredentials = findViewById(R.id.layoutStaffCredentials)
         layoutDriverCredentials = findViewById(R.id.layoutDriverCredentials)
-        layoutDemoButtons = findViewById(R.id.layoutDemoButtons)
         tvAlert = findViewById(R.id.tvLoginAlert)
         btnLogin = findViewById(R.id.btnLogin)
         btnStaffMode = findViewById(R.id.btnLoginStaffMode)
@@ -72,62 +70,18 @@ class LoginActivity : AppCompatActivity() {
         btnLogin.setOnClickListener { submitLogin() }
         btnStaffMode.setOnClickListener { setLoginMode(driver = false) }
         btnDriverMode.setOnClickListener { setLoginMode(driver = true) }
-        findViewById<Button>(R.id.btnDemoFill).setOnClickListener { fillPrimaryDemo() }
-        findViewById<Button>(R.id.btnDemoCompanyFill).setOnClickListener { fillSecondaryDemo() }
     }
 
     private fun configureRoleUi() {
         val layoutModes = findViewById<LinearLayout>(R.id.layoutLoginModes)
-        val demoPrimary = findViewById<Button>(R.id.btnDemoFill)
-        val demoSecondary = findViewById<Button>(R.id.btnDemoCompanyFill)
-
-        if (!BuildConfig.DEBUG) {
-            layoutDemoButtons.visibility = View.GONE
-        }
 
         if (AppKind.isWorker || AppKind.isAll) {
-            demoPrimary.text = "تعبئة حساب العامل التجريبي (worker)"
-            demoSecondary.text = "تعبئة حساب عامل المحطة التجريبي"
             return
         }
 
         layoutModes.visibility = View.GONE
         layoutDriverCredentials.visibility = View.GONE
         layoutStaffCredentials.visibility = View.VISIBLE
-        if (AppKind.isManager) {
-            demoPrimary.text = "تعبئة حساب مدير المحطة التجريبي"
-            demoSecondary.text = "تعبئة حساب مدير النظام التجريبي"
-        } else {
-            demoPrimary.text = "تعبئة حساب مدير الشركة التجريبي"
-            demoSecondary.visibility = View.GONE
-        }
-    }
-
-    private fun fillPrimaryDemo() {
-        when {
-            AppKind.isManager -> {
-                etUsername.setText("station_admin")
-                etPassword.setText("station123")
-            }
-            AppKind.isCompany -> {
-                etUsername.setText("alnoor_admin")
-                etPassword.setText("password123")
-            }
-            else -> {
-                etUsername.setText("worker")
-                etPassword.setText("worker123")
-            }
-        }
-    }
-
-    private fun fillSecondaryDemo() {
-        if (AppKind.isManager) {
-            etUsername.setText("admin")
-            etPassword.setText("admin123")
-            return
-        }
-        etUsername.setText("attendant_tagamoa")
-        etPassword.setText("station123")
     }
 
     private fun submitLogin() {
@@ -209,7 +163,6 @@ class LoginActivity : AppCompatActivity() {
         isDriverLogin = driver
         layoutStaffCredentials.visibility = if (driver) View.GONE else View.VISIBLE
         layoutDriverCredentials.visibility = if (driver) View.VISIBLE else View.GONE
-        layoutDemoButtons.visibility = if (driver || !BuildConfig.DEBUG) View.GONE else View.VISIBLE
         btnLogin.text = if (driver) "دخول السائق" else "دخول"
         btnStaffMode.setBackgroundResource(if (driver) R.drawable.bg_btn_muted else R.drawable.bg_btn_cobalt)
         btnDriverMode.setBackgroundResource(if (driver) R.drawable.bg_btn_cobalt else R.drawable.bg_btn_muted)
