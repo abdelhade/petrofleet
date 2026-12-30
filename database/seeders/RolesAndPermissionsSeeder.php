@@ -13,7 +13,7 @@ class RolesAndPermissionsSeeder extends Seeder
     {
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
-        $permissions = [
+        $legacyPermissions = [
             'admin.manage',
             'company.manage',
             'station.manage',
@@ -29,6 +29,33 @@ class RolesAndPermissionsSeeder extends Seeder
             'audit.view',
         ];
 
+        $modules = [
+            'dashboard',
+            'companies',
+            'stations',
+            'users',
+            'workers',
+            'shifts',
+            'vehicles',
+            'drivers',
+            'fuel_types',
+            'transactions',
+            'audit_logs',
+            'settings',
+            'reports',
+        ];
+
+        $actions = ['view', 'create', 'edit', 'delete'];
+
+        $crudPermissions = [];
+        foreach ($modules as $module) {
+            foreach ($actions as $action) {
+                $crudPermissions[] = "{$module}.{$action}";
+            }
+        }
+
+        $permissions = array_values(array_unique(array_merge($legacyPermissions, $crudPermissions)));
+
         $rolePermissions = [
             'super_admin' => $permissions,
             'company_admin' => [
@@ -39,20 +66,38 @@ class RolesAndPermissionsSeeder extends Seeder
                 'transaction.view',
                 'ledger.view',
                 'report.view',
+                'dashboard.view',
+                'vehicles.view', 'vehicles.create', 'vehicles.edit', 'vehicles.delete',
+                'drivers.view', 'drivers.create', 'drivers.edit', 'drivers.delete',
+                'transactions.view',
+                'reports.view',
+                'settings.view', 'settings.edit',
             ],
             'station_admin' => [
                 'station.manage',
                 'worker.operate',
                 'transaction.view',
                 'report.view',
+                'dashboard.view',
+                'workers.view', 'workers.create', 'workers.edit',
+                'shifts.view', 'shifts.create', 'shifts.edit',
+                'transactions.view',
+                'reports.view',
+                'settings.view', 'settings.edit',
             ],
             'attendant' => [
                 'worker.operate',
                 'transaction.view',
+                'shifts.view', 'shifts.create', 'shifts.edit',
+                'transactions.view', 'transactions.create',
+                'settings.view', 'settings.edit',
             ],
             'worker' => [
                 'worker.operate',
                 'transaction.view',
+                'shifts.view', 'shifts.create', 'shifts.edit',
+                'transactions.view', 'transactions.create',
+                'settings.view', 'settings.edit',
             ],
         ];
 

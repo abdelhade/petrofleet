@@ -1151,28 +1151,59 @@ class SuperAdminController extends Controller
 
     public function permissions()
     {
-        $labels = [
-            'admin.manage' => 'إدارة النظام بالكامل',
-            'company.manage' => 'إدارة الشركات',
-            'station.manage' => 'إدارة المحطات',
-            'worker.operate' => 'تشغيل العامل ونقطة البيع POS',
-            'vehicle.manage' => 'إدارة المركبات',
-            'driver.manage' => 'إدارة السائقين',
-            'nfc.manage' => 'إدارة بطاقات NFC',
-            'fuel.manage' => 'إدارة الوقود والأسعار',
-            'transaction.view' => 'عرض سجل التفويلات',
-            'transaction.reverse' => 'عكس عمليات التفويل',
-            'ledger.view' => 'عرض كشوف الحسابات',
-            'report.view' => 'عرض التقارير',
-            'audit.view' => 'عرض سجل التدقيق',
+        $moduleDefinitions = [
+            ['key' => 'dashboard',    'label' => 'لوحة المؤشرات',           'icon' => 'layout-dashboard'],
+            ['key' => 'companies',    'label' => 'الشركات',                 'icon' => 'building-2'],
+            ['key' => 'stations',     'label' => 'المحطات والأجهزة',        'icon' => 'fuel'],
+            ['key' => 'users',        'label' => 'المستخدمون',              'icon' => 'users'],
+            ['key' => 'workers',      'label' => 'العمال',                  'icon' => 'hard-hat'],
+            ['key' => 'shifts',       'label' => 'الشيفتات',                'icon' => 'clock'],
+            ['key' => 'vehicles',     'label' => 'المركبات',                'icon' => 'car-front'],
+            ['key' => 'drivers',      'label' => 'السائقون',                'icon' => 'id-card'],
+            ['key' => 'fuel_types',   'label' => 'الوقود والأسعار',         'icon' => 'droplet'],
+            ['key' => 'transactions', 'label' => 'سجل التفويلات',           'icon' => 'receipt-text'],
+            ['key' => 'audit_logs',   'label' => 'سجل التدقيق',             'icon' => 'clipboard-list'],
+            ['key' => 'reports',      'label' => 'التقارير وكشوف الحسابات', 'icon' => 'bar-chart-3'],
+            ['key' => 'settings',     'label' => 'الإعدادات',               'icon' => 'settings'],
         ];
 
-        $permissions = \Spatie\Permission\Models\Permission::orderBy('id')
-            ->get()
-            ->map(fn ($p) => [
-                'name' => $p->name,
-                'label' => $labels[$p->name] ?? $p->name,
-            ]);
+        $actionLabels = [
+            'view'   => 'عرض',
+            'create' => 'إضافة',
+            'edit'   => 'تعديل',
+            'delete' => 'حذف',
+        ];
+
+        $existing = \Spatie\Permission\Models\Permission::pluck('name')->all();
+        $existingSet = array_flip($existing);
+
+        $modules = [];
+        $flat = [];
+        foreach ($moduleDefinitions as $mod) {
+            $actions = [];
+            foreach ($actionLabels as $action => $label) {
+                $name = "{$mod['key']}.{$action}";
+                if (isset($existingSet[$name])) {
+                    $actions[] = [
+                        'name'   => $name,
+                        'action' => $action,
+                        'label'  => $label,
+                    ];
+                    $flat[] = [
+                        'name'  => $name,
+                        'label' => "{$mod['label']} — {$label}",
+                    ];
+                }
+            }
+            if ($actions !== []) {
+                $modules[] = [
+                    'key'     => $mod['key'],
+                    'label'   => $mod['label'],
+                    'icon'    => $mod['icon'],
+                    'actions' => $actions,
+                ];
+            }
+        }
 
         $roles = \Spatie\Permission\Models\Role::with('permissions')
             ->get()
@@ -1183,7 +1214,9 @@ class SuperAdminController extends Controller
         return response()->json([
             'success' => true,
             'data' => [
-                'permissions' => $permissions,
+                'modules'          => $modules,
+                'actions'          => $actionLabels,
+                'permissions'      => $flat,
                 'role_permissions' => $roles,
             ],
         ]);
