@@ -266,35 +266,6 @@
                 android:textSize="14sp"
                 android:textStyle="bold" />
 
-            <LinearLayout
-                android:id="@+id/layoutDemoButtons"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:orientation="vertical">
-
-                <Button
-                    android:id="@+id/btnDemoFill"
-                    android:layout_width="match_parent"
-                    android:layout_height="42dp"
-                    android:background="@drawable/bg_btn_muted"
-                    android:text="تعبئة حساب العامل التجريبي (worker)"
-                    android:textColor="@color/pf_charcoal"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-
-                <Button
-                    android:id="@+id/btnDemoCompanyFill"
-                    android:layout_width="match_parent"
-                    android:layout_height="42dp"
-                    android:layout_marginTop="6dp"
-                    android:background="@drawable/bg_btn_muted"
-                    android:text="تعبئة حساب مسؤول الشركة التجريبي"
-                    android:textColor="@color/pf_cobalt"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
         </LinearLayout>
 
         <TextView
