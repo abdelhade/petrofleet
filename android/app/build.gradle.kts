@@ -32,7 +32,7 @@ android {
             applicationId = "com.urca.petrofleet.worker"
             resValue("string", "app_name", "PETROFLEET عامل")
             resValue("string", "login_app_label", "تطبيق العامل")
-            resValue("string", "login_username_hint", "worker أو attendant_tagamoa")
+            resValue("string", "login_username_hint", "اسم المستخدم")
             buildConfigField("String", "APP_KIND", "\"worker\"")
         }
         create("manager") {
@@ -40,7 +40,7 @@ android {
             applicationId = "com.urca.petrofleet.manager"
             resValue("string", "app_name", "PETROFLEET مدير")
             resValue("string", "login_app_label", "تطبيق المدير")
-            resValue("string", "login_username_hint", "station_admin أو admin")
+            resValue("string", "login_username_hint", "اسم المستخدم")
             buildConfigField("String", "APP_KIND", "\"manager\"")
         }
         create("company") {
@@ -48,7 +48,7 @@ android {
             applicationId = "com.urca.petrofleet.company"
             resValue("string", "app_name", "PETROFLEET مدير الشركة")
             resValue("string", "login_app_label", "تطبيق مدير الشركة")
-            resValue("string", "login_username_hint", "alnoor_admin")
+            resValue("string", "login_username_hint", "اسم المستخدم")
             buildConfigField("String", "APP_KIND", "\"company\"")
         }
         create("unified") {
@@ -56,7 +56,7 @@ android {
             applicationId = "com.urca.petrofleet.app"
             resValue("string", "app_name", "PETROFLEET")
             resValue("string", "login_app_label", "تطبيق PetroFleet الموحّد")
-            resValue("string", "login_username_hint", "اسم المستخدم (عامل / مدير / شركة)")
+            resValue("string", "login_username_hint", "اسم المستخدم")
             buildConfigField("String", "APP_KIND", "\"all\"")
         }
     }

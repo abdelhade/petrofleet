@@ -16,7 +16,6 @@ class LoginActivity : AppCompatActivity() {
     private lateinit var session: SessionStore
     private lateinit var api: ApiClient
 
-    private lateinit var etServerUrl: EditText
     private lateinit var etUsername: EditText
     private lateinit var etPassword: EditText
     private lateinit var etDriverIdentifier: EditText
@@ -47,7 +46,6 @@ class LoginActivity : AppCompatActivity() {
         setContentView(R.layout.activity_login)
         api = ApiClient(session)
 
-        etServerUrl = findViewById(R.id.etServerUrl)
         etUsername = findViewById(R.id.etUsername)
         etPassword = findViewById(R.id.etPassword)
         etDriverIdentifier = findViewById(R.id.etDriverIdentifier)
@@ -61,9 +59,7 @@ class LoginActivity : AppCompatActivity() {
         btnStaffMode = findViewById(R.id.btnLoginStaffMode)
         btnDriverMode = findViewById(R.id.btnLoginDriverMode)
 
-        etServerUrl.setText(session.serverUrl)
         etUsername.hint = getString(R.string.login_username_hint)
-        findViewById<TextView>(R.id.tvLoginAppLabel).text = getString(R.string.login_app_label)
 
         configureRoleUi()
 
@@ -86,11 +82,6 @@ class LoginActivity : AppCompatActivity() {
 
     private fun submitLogin() {
         tvAlert.visibility = View.GONE
-        val serverUrl = etServerUrl.text.toString().trim()
-        if (serverUrl.isEmpty()) {
-            showAlert("يرجى إدخال رابط الخادم")
-            return
-        }
 
         val endpoint: String
         val payload: JSONObject
@@ -121,7 +112,6 @@ class LoginActivity : AppCompatActivity() {
             }
         }
 
-        session.serverUrl = serverUrl
         btnLogin.isEnabled = false
         btnLogin.text = "جاري الدخول..."
         btnStaffMode.isEnabled = false
