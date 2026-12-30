@@ -22,6 +22,7 @@ object ImageDialogHelper {
     private val mainHandler = Handler(Looper.getMainLooper())
 
     fun showOdometerImageDialog(context: Context, imageUrl: String) {
+        val resolvedUrl = resolveImageUrl(context, imageUrl)
         val density = context.resources.displayMetrics.density
         val sizePx = (240 * density).toInt()
         val padPx = (16 * density).toInt()
@@ -55,7 +56,7 @@ object ImageDialogHelper {
             .setPositiveButton("إغلاق", null)
             .setNeutralButton("فتح في المتصفح") { _, _ ->
                 runCatching {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(imageUrl)))
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(resolvedUrl)))
                 }
             }
             .create()
@@ -65,7 +66,7 @@ object ImageDialogHelper {
         executor.execute {
             var conn: HttpURLConnection? = null
             val bitmap = try {
-                conn = (URL(imageUrl).openConnection() as HttpURLConnection).apply {
+                conn = (URL(resolvedUrl).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 10000
                     readTimeout = 15000
                 }
@@ -88,5 +89,31 @@ object ImageDialogHelper {
                 }
             }
         }
+    }
+
+    private fun resolveImageUrl(context: Context, rawUrl: String): String {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty()) return trimmed
+
+        val base = SessionStore(context).serverUrl.trimEnd('/')
+        if (trimmed.startsWith("/")) {
+            return "$base$trimmed"
+        }
+
+        val parsed = runCatching { Uri.parse(trimmed) }.getOrNull() ?: return trimmed
+        val scheme = parsed.scheme?.lowercase()
+        if (scheme == null) {
+            return "$base/${trimmed.trimStart('/')}"
+        }
+
+        val host = parsed.host?.lowercase()
+        if (host == "localhost" || host == "127.0.0.1" || host == "0.0.0.0") {
+            val path = parsed.encodedPath.orEmpty()
+            val query = parsed.encodedQuery?.let { "?$it" }.orEmpty()
+            val fragment = parsed.encodedFragment?.let { "#$it" }.orEmpty()
+            return "$base$path$query$fragment"
+        }
+
+        return trimmed
     }
 }

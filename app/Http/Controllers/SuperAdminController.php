@@ -1151,28 +1151,59 @@ class SuperAdminController extends Controller
 
     public function permissions()
     {
-        $labels = [
-            'admin.manage' => 'إدارة النظام بالكامل',
-            'company.manage' => 'إدارة الشركات',
-            'station.manage' => 'إدارة المحطات',
-            'worker.operate' => 'تشغيل العامل ونقطة البيع POS',
-            'vehicle.manage' => 'إدارة المركبات',
-            'driver.manage' => 'إدارة السائقين',
-            'nfc.manage' => 'إدارة بطاقات NFC',
-            'fuel.manage' => 'إدارة الوقود والأسعار',
-            'transaction.view' => 'عرض سجل التفويلات',
-            'transaction.reverse' => 'عكس عمليات التفويل',
-            'ledger.view' => 'عرض كشوف الحسابات',
-            'report.view' => 'عرض التقارير',
-            'audit.view' => 'عرض سجل التدقيق',
+        $moduleDefinitions = [
+            ['key' => 'dashboard',    'label' => 'لوحة المؤشرات',           'icon' => 'layout-dashboard'],
+            ['key' => 'companies',    'label' => 'الشركات',                 'icon' => 'building-2'],
+            ['key' => 'stations',     'label' => 'المحطات والأجهزة',        'icon' => 'fuel'],
+            ['key' => 'users',        'label' => 'المستخدمون',              'icon' => 'users'],
+            ['key' => 'workers',      'label' => 'العمال',                  'icon' => 'hard-hat'],
+            ['key' => 'shifts',       'label' => 'الشيفتات',                'icon' => 'clock'],
+            ['key' => 'vehicles',     'label' => 'المركبات',                'icon' => 'car-front'],
+            ['key' => 'drivers',      'label' => 'السائقون',                'icon' => 'id-card'],
+            ['key' => 'fuel_types',   'label' => 'الوقود والأسعار',         'icon' => 'droplet'],
+            ['key' => 'transactions', 'label' => 'سجل التفويلات',           'icon' => 'receipt-text'],
+            ['key' => 'audit_logs',   'label' => 'سجل التدقيق',             'icon' => 'clipboard-list'],
+            ['key' => 'reports',      'label' => 'التقارير وكشوف الحسابات', 'icon' => 'bar-chart-3'],
+            ['key' => 'settings',     'label' => 'الإعدادات',               'icon' => 'settings'],
         ];
 
-        $permissions = \Spatie\Permission\Models\Permission::orderBy('id')
-            ->get()
-            ->map(fn ($p) => [
-                'name' => $p->name,
-                'label' => $labels[$p->name] ?? $p->name,
-            ]);
+        $actionLabels = [
+            'view'   => 'عرض',
+            'create' => 'إضافة',
+            'edit'   => 'تعديل',
+            'delete' => 'حذف',
+        ];
+
+        $existing = \Spatie\Permission\Models\Permission::pluck('name')->all();
+        $existingSet = array_flip($existing);
+
+        $modules = [];
+        $flat = [];
+        foreach ($moduleDefinitions as $mod) {
+            $actions = [];
+            foreach ($actionLabels as $action => $label) {
+                $name = "{$mod['key']}.{$action}";
+                if (isset($existingSet[$name])) {
+                    $actions[] = [
+                        'name'   => $name,
+                        'action' => $action,
+                        'label'  => $label,
+                    ];
+                    $flat[] = [
+                        'name'  => $name,
+                        'label' => "{$mod['label']} — {$label}",
+                    ];
+                }
+            }
+            if ($actions !== []) {
+                $modules[] = [
+                    'key'     => $mod['key'],
+                    'label'   => $mod['label'],
+                    'icon'    => $mod['icon'],
+                    'actions' => $actions,
+                ];
+            }
+        }
 
         $roles = \Spatie\Permission\Models\Role::with('permissions')
             ->get()
@@ -1183,7 +1214,9 @@ class SuperAdminController extends Controller
         return response()->json([
             'success' => true,
             'data' => [
-                'permissions' => $permissions,
+                'modules'          => $modules,
+                'actions'          => $actionLabels,
+                'permissions'      => $flat,
                 'role_permissions' => $roles,
             ],
         ]);
@@ -1412,9 +1445,9 @@ class SuperAdminController extends Controller
 
             if ($role === null) {
                 $user->syncRoles([]);
-                $user->syncPermissions($directPermissions);
+                $user->syncPermissions($this->expandLegacyPermissions($directPermissions));
             } elseif ($directPermissions !== []) {
-                $user->syncPermissions($directPermissions);
+                $user->syncPermissions($this->expandLegacyPermissions($directPermissions));
             }
 
             AuditService::record(
@@ -1525,7 +1558,7 @@ class SuperAdminController extends Controller
             }
 
             if ($permissionsSubmitted) {
-                $user->syncPermissions($directPermissions);
+                $user->syncPermissions($this->expandLegacyPermissions($directPermissions));
             } elseif ($roleSubmitted && $role !== null) {
                 $user->syncPermissions([]);
             }
@@ -1548,6 +1581,58 @@ class SuperAdminController extends Controller
         });
 
         return response()->json(['success' => true, 'message' => 'تم تحديث المستخدم بنجاح']);
+    }
+
+    /**
+     * Map new CRUD permissions to the legacy permissions still checked by
+     * API middleware and older Android app builds.
+     */
+    private function expandLegacyPermissions(array $permissions): array
+    {
+        if ($permissions === []) {
+            return [];
+        }
+
+        $map = [
+            'dashboard.view'      => ['company.manage'],
+            'companies.view'      => ['company.manage'],
+            'companies.edit'      => ['company.manage'],
+            'stations.view'       => ['station.manage'],
+            'stations.create'     => ['station.manage'],
+            'stations.edit'       => ['station.manage'],
+            'shifts.view'         => ['worker.operate'],
+            'shifts.create'       => ['worker.operate'],
+            'shifts.edit'         => ['worker.operate'],
+            'vehicles.view'       => ['vehicle.manage'],
+            'vehicles.create'     => ['vehicle.manage'],
+            'vehicles.edit'       => ['vehicle.manage'],
+            'vehicles.delete'     => ['vehicle.manage'],
+            'drivers.view'        => ['driver.manage'],
+            'drivers.create'      => ['driver.manage'],
+            'drivers.edit'        => ['driver.manage'],
+            'drivers.delete'      => ['driver.manage'],
+            'fuel_types.view'     => ['fuel.manage'],
+            'fuel_types.edit'     => ['fuel.manage'],
+            'transactions.view'   => ['transaction.view'],
+            'transactions.create' => ['worker.operate'],
+            'transactions.delete' => ['transaction.reverse'],
+            'reports.view'        => ['report.view', 'ledger.view'],
+            'audit_logs.view'     => ['audit.view'],
+        ];
+
+        $expanded = $permissions;
+        foreach ($permissions as $perm) {
+            if (isset($map[$perm])) {
+                foreach ($map[$perm] as $legacy) {
+                    $expanded[] = $legacy;
+                }
+            }
+        }
+
+        $expanded = array_values(array_unique($expanded));
+        $existing = \Spatie\Permission\Models\Permission::whereIn('name', $expanded)->pluck('name')->all();
+
+        return $existing;
     }
 
     public function archivedUsers()

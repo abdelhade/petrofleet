@@ -31,8 +31,12 @@ class WorkerController extends Controller
         $request->validate([
             'device_code'           => 'required|string|max:100',
             'opening_cash'          => 'nullable|numeric|min:0',
-            'opening_meter_reading' => 'nullable|numeric|min:0',
-            'opening_meter_image'   => 'nullable|image|max:20480',
+            'opening_meter_reading' => 'required|numeric|min:0',
+            'opening_meter_image'   => 'required|image|max:20480',
+        ], [
+            'opening_meter_reading.required' => 'يرجى إدخال قراءة العداد عند بداية الشيفت',
+            'opening_meter_image.required'   => 'يلزم تصوير عداد بداية الشيفت لبدء العمل',
+            'opening_meter_image.image'      => 'ملف صورة عداد البداية غير صالح',
         ]);
 
         if ($this->currentShift($request)) {
@@ -125,8 +129,12 @@ class WorkerController extends Controller
 
         $request->validate([
             'closing_cash'          => 'nullable|numeric|min:0',
-            'closing_meter_reading' => 'nullable|numeric|min:0',
-            'closing_meter_image'   => 'nullable|image|max:20480',
+            'closing_meter_reading' => 'required|numeric|min:0',
+            'closing_meter_image'   => 'required|image|max:20480',
+        ], [
+            'closing_meter_reading.required' => 'يرجى إدخال قراءة العداد النهائية',
+            'closing_meter_image.required'   => 'يلزم تصوير العداد النهائي لإغلاق الشيفت',
+            'closing_meter_image.image'      => 'ملف صورة عداد النهاية غير صالح',
         ]);
 
         $closingReading = $request->filled('closing_meter_reading')

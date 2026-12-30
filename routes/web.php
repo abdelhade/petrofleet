@@ -41,6 +41,11 @@ Route::get('/downloads/petrofleet-company.apk', fn () => $downloadApk(
     'petrofleet-company.apk'
 ))->name('download.company-app');
 
+Route::get('/downloads/petrofleet-all.apk', fn () => $downloadApk(
+    'petrofleet-all-release.apk',
+    'petrofleet-all.apk'
+))->name('download.all-app');
+
 Route::post('/login', [AuthController::class, 'webLogin'])->middleware('throttle:10,1');
 
 Route::get('/dashboard', function () {

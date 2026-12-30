@@ -188,7 +188,7 @@ class MainActivity : AppCompatActivity() {
         session = SessionStore(this)
         if (session.token.isNullOrBlank()) { redirectToLogin(); return }
 
-        if (!AppKind.isWorker || !AppKind.allowed(session.userJson)) {
+        if (!AppKind.allowsWorkerScreen || !AppKind.allowed(session.userJson)) {
             session.clearAuth(); redirectToLogin(); return
         }
         if (AppKind.hasAnyRole(session.userJson, "driver")) {
@@ -290,7 +290,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             val user = res.body.optJSONObject("user")
-            if (user == null || !hasPermission(user, "worker.operate")) {
+            if (user == null || !AppKind.hasAnyPermission(user, "worker.operate", "shifts.view", "shifts.create", "transactions.create")) {
                 AlertDialog.Builder(this)
                     .setTitle("غير مصرح")
                     .setMessage("هذا الحساب لا يملك صلاحية تشغيل واجهة العامل.")

@@ -70,6 +70,12 @@ class StationController extends Controller
             ->orderByDesc('created_at')
             ->paginate((int) ($request->limit ?? 50));
 
+        $transactions->through(function (FuelTransaction $tx): array {
+            $data = $tx->toArray();
+            $data['odometer_image_url'] = $tx->odometerImageUrl();
+            return $data;
+        });
+
         return response()->json(['success' => true, 'data' => $transactions]);
     }
 

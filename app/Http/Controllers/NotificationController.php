@@ -35,9 +35,9 @@ class NotificationController extends Controller
             return [
                 'id'         => $n->id,
                 'type'       => $n->type,
-                'data'       => json_decode($n->data, true),
+                'data'       => is_array($n->data) ? $n->data : json_decode((string) $n->data, true),
                 'read_at'    => $n->read_at?->toIso8601String(),
-                'created_at' => $n->created_at->toIso8601String(),
+                'created_at' => $n->created_at?->toIso8601String(),
             ];
         });
 

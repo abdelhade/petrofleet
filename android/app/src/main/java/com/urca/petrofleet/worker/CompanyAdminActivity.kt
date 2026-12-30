@@ -15,6 +15,7 @@ import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
@@ -25,13 +26,13 @@ import java.util.Locale
 
 class CompanyAdminActivity : AppCompatActivity() {
 
-    private enum class Section(val title: String, val hint: String, val path: String, val permission: String) {
-        HOME("نظرة عامة", "ملخص أسطول الشركة واستهلاك الوقود", "/company/dashboard", "company.manage"),
-        VEHICLES("المركبات", "مركبات الشركة واستهلاكها الشهري", "/company/vehicles", "vehicle.manage"),
-        DRIVERS("السائقون", "السائقون وحالة حساباتهم", "/company/drivers", "driver.manage"),
-        TRANSACTIONS("العمليات", "أحدث عمليات التموين المسجلة", "/company/transactions?limit=30", "transaction.view"),
-        STATEMENT("كشف الحساب", "الحركات المالية والرصيد التراكمي", "/company/statement", "ledger.view"),
-        REPORTS("التقارير", "ملخص الاستهلاك حسب المركبة", "/company/reports", "report.view")
+    private enum class Section(val title: String, val hint: String, val path: String, val permissions: Array<String>) {
+        HOME("نظرة عامة", "ملخص أسطول الشركة واستهلاك الوقود", "/company/dashboard", arrayOf("company.manage", "dashboard.view")),
+        VEHICLES("المركبات", "مركبات الشركة واستهلاكها الشهري", "/company/vehicles", arrayOf("vehicle.manage", "vehicles.view")),
+        DRIVERS("السائقون", "السائقون وحالة حساباتهم", "/company/drivers", arrayOf("driver.manage", "drivers.view")),
+        TRANSACTIONS("العمليات", "أحدث عمليات التموين المسجلة", "/company/transactions?limit=100", arrayOf("transaction.view", "transactions.view")),
+        STATEMENT("كشف الحساب", "الحركات المالية والرصيد التراكمي", "/company/statement", arrayOf("ledger.view", "reports.view")),
+        REPORTS("التقارير", "ملخص الاستهلاك حسب المركبة", "/company/reports", arrayOf("report.view", "reports.view"))
     }
 
     private lateinit var session: SessionStore
@@ -47,16 +48,38 @@ class CompanyAdminActivity : AppCompatActivity() {
     private var requestVersion = 0
     private var reportTable: ReportTable? = null
     private var pendingExport: ByteArray? = null
+
+    private val exportReportLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val bytes = pendingExport
+        pendingExport = null
+        if (result.resultCode != RESULT_OK || bytes == null) return@registerForActivityResult
+        val uri = result.data?.data
+        if (uri == null) {
+            showError("لم يتم اختيار مكان لحفظ الملف")
+            return@registerForActivityResult
+        }
+        try {
+            val output = contentResolver.openOutputStream(uri)
+                ?: throw java.io.IOException("تعذر فتح الملف للكتابة")
+            output.use { it.write(bytes) }
+            Toast.makeText(this, "تم حفظ التقرير بنجاح", Toast.LENGTH_SHORT).show()
+        } catch (error: Exception) {
+            showError("تعذر حفظ التقرير: ${error.localizedMessage ?: "خطأ في الملف"}")
+        }
+    }
     private var statementType: String = "all"
     private var statementFrom: String = ""
     private var statementTo: String = ""
+    private var txSearchQuery: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
         super.onCreate(savedInstanceState)
 
         session = SessionStore(this)
-        if (session.token.isNullOrBlank() || !AppKind.isCompany || !AppKind.allowed(session.userJson)) {
+        if (session.token.isNullOrBlank() || !AppKind.allowsCompanyScreen || !AppKind.allowed(session.userJson)) {
             session.clearAuth()
             redirectToLogin()
             return
@@ -107,7 +130,7 @@ class CompanyAdminActivity : AppCompatActivity() {
             }
 
             val user = result.body.optJSONObject("user")
-            if (user == null || !hasRole(user, "company_admin")) {
+            if (user == null || (!hasRole(user, "company_admin") && !(AppKind.isAll && AppKind.hasAnyPermission(user, "company.manage")))) {
                 showError("هذا الحساب غير مصرح له بواجهة مسؤول الشركة")
                 content.removeAllViews()
                 addMessage("سجّل الدخول بحساب Company Admin للمتابعة.")
@@ -120,7 +143,7 @@ class CompanyAdminActivity : AppCompatActivity() {
                 user.optString("username").ifBlank { "مسؤول الشركة" }
             }
             permissions = permissionNames(user)
-            if ("company.manage" !in permissions) {
+            if (!AppKind.hasAnyPermission(permissions, "company.manage", "dashboard.view", "companies.view")) {
                 showError("هذا الحساب لا يملك صلاحية إدارة الشركة")
                 content.removeAllViews()
                 addMessage("راجع مسؤول النظام لمنح صلاحية إدارة الشركة.")
@@ -128,7 +151,7 @@ class CompanyAdminActivity : AppCompatActivity() {
                 return@get
             }
 
-            val availableSections = Section.values().filter { it.permission in permissions }
+            val availableSections = Section.values().filter { AppKind.hasAnyPermission(permissions, *it.permissions) }
             if (availableSections.isEmpty()) {
                 showError("لا توجد صلاحيات مفعّلة لهذا الحساب")
                 content.removeAllViews()
@@ -143,7 +166,7 @@ class CompanyAdminActivity : AppCompatActivity() {
     }
 
     private fun showSection(section: Section) {
-        if (section.permission !in permissions) {
+        if (!AppKind.hasAnyPermission(permissions, *section.permissions)) {
             showError("ليست لديك صلاحية لعرض هذا القسم")
             return
         }
@@ -169,7 +192,7 @@ class CompanyAdminActivity : AppCompatActivity() {
         buttons.forEach { (section, buttonId) ->
             val button = findViewById<Button>(buttonId)
             val selected = section == selectedSection
-            button.visibility = if (section.permission in permissions) View.VISIBLE else View.GONE
+            button.visibility = if (AppKind.hasAnyPermission(permissions, *section.permissions)) View.VISIBLE else View.GONE
             button.setBackgroundResource(if (selected) R.color.pf_cobalt_soft else R.color.pf_white)
             button.setTextColor(
                 ContextCompat.getColor(
@@ -179,16 +202,16 @@ class CompanyAdminActivity : AppCompatActivity() {
             )
         }
         findViewById<Button>(R.id.btnAdminAdd).visibility = when (selectedSection) {
-            Section.VEHICLES -> if ("vehicle.manage" in permissions) View.VISIBLE else View.GONE
-            Section.DRIVERS -> if ("driver.manage" in permissions) View.VISIBLE else View.GONE
+            Section.VEHICLES -> if (AppKind.hasAnyPermission(permissions, "vehicle.manage", "vehicles.create")) View.VISIBLE else View.GONE
+            Section.DRIVERS -> if (AppKind.hasAnyPermission(permissions, "driver.manage", "drivers.create")) View.VISIBLE else View.GONE
             else -> View.GONE
         }
     }
 
     private fun addCurrentItem() {
         when (selectedSection) {
-            Section.VEHICLES -> if ("vehicle.manage" in permissions) loadFuelTypesForVehicleForm()
-            Section.DRIVERS -> if ("driver.manage" in permissions) showDriverForm()
+            Section.VEHICLES -> if (AppKind.hasAnyPermission(permissions, "vehicle.manage", "vehicles.create")) loadFuelTypesForVehicleForm()
+            Section.DRIVERS -> if (AppKind.hasAnyPermission(permissions, "driver.manage", "drivers.create")) showDriverForm()
             else -> showError("الإضافة غير متاحة في هذا القسم")
         }
     }
@@ -381,7 +404,7 @@ class CompanyAdminActivity : AppCompatActivity() {
 
     private fun loadSection() {
         val section = selectedSection
-        if (section.permission !in permissions) {
+        if (!AppKind.hasAnyPermission(permissions, *section.permissions)) {
             showError("ليست لديك صلاحية لعرض هذا القسم")
             return
         }
@@ -474,37 +497,11 @@ class CompanyAdminActivity : AppCompatActivity() {
             putExtra(Intent.EXTRA_TITLE, "petrofleet-company-report.$extension")
         }
         try {
-            startActivityForResult(intent, REPORT_EXPORT_REQUEST)
+            exportReportLauncher.launch(intent)
         } catch (error: Exception) {
             pendingExport = null
             showError("تعذر فتح نافذة حفظ الملف: ${error.localizedMessage ?: "غير متاحة"}")
         }
-    }
-
-    @Deprecated("Use the document creation activity result API")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REPORT_EXPORT_REQUEST) return
-        val bytes = pendingExport
-        pendingExport = null
-        if (resultCode != RESULT_OK || bytes == null) return
-        val uri = data?.data
-        if (uri == null) {
-            showError("لم يتم اختيار مكان لحفظ الملف")
-            return
-        }
-        try {
-            val output = contentResolver.openOutputStream(uri)
-                ?: throw java.io.IOException("تعذر فتح الملف للكتابة")
-            output.use { it.write(bytes) }
-            Toast.makeText(this, "تم حفظ التقرير بنجاح", Toast.LENGTH_SHORT).show()
-        } catch (error: Exception) {
-            showError("تعذر حفظ التقرير: ${error.localizedMessage ?: "خطأ في الملف"}")
-        }
-    }
-
-    private companion object {
-        const val REPORT_EXPORT_REQUEST = 4201
     }
 
     private fun renderDashboard(data: JSONObject) {
@@ -549,6 +546,8 @@ class CompanyAdminActivity : AppCompatActivity() {
 
         for (index in 0 until vehicles.length()) {
             val vehicle = vehicles.optJSONObject(index) ?: continue
+            val vehicleId = vehicle.optInt("id")
+            val isActive = vehicle.optString("status", "active").lowercase(Locale.ROOT) == "active"
             addCard {
                 addCardTitle(vehicle.optString("plate_number").ifBlank { "مركبة" })
                 addCardLine("الموديل: ${vehicle.optString("model").ifBlank { "غير محدد" }}")
@@ -556,6 +555,25 @@ class CompanyAdminActivity : AppCompatActivity() {
                 addCardLine("بطاقة NFC: ${vehicle.optString("tag_uid").ifBlank { "غير مرتبطة" }}")
                 addCardLine("استهلاك الشهر: ${formatLiters(vehicle.optDouble("consumed_month_liters"))}")
                 addCardLine("الحالة: ${statusLabel(vehicle.optString("status"))}")
+                if (vehicleId > 0 && AppKind.hasAnyPermission(permissions, "vehicle.manage", "vehicles.edit")) {
+                    val nextStatus = if (isActive) "suspended" else "active"
+                    val btnToggle = Button(this@CompanyAdminActivity).apply {
+                        text = if (isActive) "إيقاف المركبة" else "تفعيل المركبة"
+                        textSize = 12f
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(ContextCompat.getColor(this@CompanyAdminActivity, if (isActive) R.color.pf_red else R.color.pf_emerald))
+                        setBackgroundResource(R.drawable.bg_btn_muted)
+                        layoutParams = LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(8) }
+                        setOnClickListener {
+                            toggleEntityStatus(
+                                path = "/company/vehicles/$vehicleId",
+                                nextStatus = nextStatus,
+                                successMessage = if (isActive) "تم إيقاف المركبة" else "تم تفعيل المركبة"
+                            )
+                        }
+                    }
+                    addView(btnToggle)
+                }
             }
         }
     }
@@ -568,26 +586,107 @@ class CompanyAdminActivity : AppCompatActivity() {
 
         for (index in 0 until drivers.length()) {
             val driver = drivers.optJSONObject(index) ?: continue
+            val driverId = driver.optInt("id")
+            val isActive = driver.optString("status", "active").lowercase(Locale.ROOT) == "active"
             val locked = driver.optBoolean("is_locked")
             addCard {
                 addCardTitle(driver.optString("name").ifBlank { "سائق" })
-                addCardLine("رقم دخول السائق: ${driver.optInt("id")}")
+                addCardLine("رقم دخول السائق: $driverId")
                 addCardLine("الهاتف: ${driver.optString("phone").ifBlank { "غير مسجل" }}")
                 addCardLine("عدد الرحلات: ${driver.optInt("total_trips")}")
                 addCardLine("الحالة: ${if (locked) "مقفل مؤقتًا" else statusLabel(driver.optString("status"))}")
                 if (locked) addCardLine("انتهاء القفل: ${formatDate(driver.optString("locked_until"))}")
+                if (driverId > 0 && AppKind.hasAnyPermission(permissions, "driver.manage", "drivers.edit")) {
+                    val actionRow = LinearLayout(this@CompanyAdminActivity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        layoutDirection = View.LAYOUT_DIRECTION_RTL
+                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+                    }
+                    val btnResetPin = Button(this@CompanyAdminActivity).apply {
+                        text = "إعادة تعيين PIN"
+                        textSize = 11f
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(ContextCompat.getColor(this@CompanyAdminActivity, R.color.pf_cobalt))
+                        setBackgroundResource(R.drawable.bg_btn_muted)
+                        layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(6) }
+                        setOnClickListener { showResetDriverPinDialog(driverId, driver.optString("name")) }
+                    }
+                    val nextStatus = if (isActive) "suspended" else "active"
+                    val btnToggle = Button(this@CompanyAdminActivity).apply {
+                        text = if (isActive) "إيقاف" else "تفعيل"
+                        textSize = 11f
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(ContextCompat.getColor(this@CompanyAdminActivity, if (isActive) R.color.pf_red else R.color.pf_emerald))
+                        setBackgroundResource(R.drawable.bg_btn_muted)
+                        layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f)
+                        setOnClickListener {
+                            toggleEntityStatus(
+                                path = "/company/drivers/$driverId",
+                                nextStatus = nextStatus,
+                                successMessage = if (isActive) "تم إيقاف السائق" else "تم تفعيل السائق"
+                            )
+                        }
+                    }
+                    actionRow.addView(btnResetPin)
+                    actionRow.addView(btnToggle)
+                    addView(actionRow)
+                }
             }
         }
     }
 
     private fun renderTransactions(transactions: JSONArray) {
-        if (transactions.length() == 0) {
-            addMessage("لا توجد عمليات تموين مسجلة.")
+        addCard {
+            addCardTitle("بحث في العمليات")
+            val row = LinearLayout(this@CompanyAdminActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) }
+            }
+            val etSearch = EditText(this@CompanyAdminActivity).apply {
+                hint = "ابحث بالكود أو اللوحة أو السائق أو المحطة..."
+                setText(txSearchQuery)
+                textSize = 13f
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                setBackgroundResource(R.drawable.bg_input)
+                layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(8) }
+            }
+            val btnSearch = Button(this@CompanyAdminActivity).apply {
+                text = "بحث"
+                textSize = 12f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(this@CompanyAdminActivity, R.color.pf_white))
+                setBackgroundResource(R.drawable.bg_btn_cobalt)
+                layoutParams = LinearLayout.LayoutParams(dp(72), dp(42))
+                setOnClickListener {
+                    txSearchQuery = etSearch.text.toString().trim()
+                    content.removeAllViews()
+                    renderTransactions(transactions)
+                }
+            }
+            row.addView(etSearch)
+            row.addView(btnSearch)
+            addView(row)
+        }
+
+        val query = txSearchQuery.lowercase(Locale.ROOT)
+        val filtered = (0 until transactions.length()).mapNotNull { transactions.optJSONObject(it) }.filter { tx ->
+            if (query.isBlank()) true
+            else listOf(
+                tx.optString("transaction_code"),
+                tx.optString("plate_number"),
+                tx.optString("driver_name"),
+                tx.optString("station_name"),
+                tx.optString("fuel_type_name")
+            ).any { it.lowercase(Locale.ROOT).contains(query) }
+        }
+
+        if (filtered.isEmpty()) {
+            addMessage(if (query.isBlank()) "لا توجد عمليات تموين مسجلة." else "لا توجد عمليات مطابقة للبحث.")
             return
         }
 
-        for (index in 0 until transactions.length()) {
-            val transaction = transactions.optJSONObject(index) ?: continue
+        for (transaction in filtered) {
             val odometerUrl = transaction.optString("odometer_image_url").trim()
             addCard {
                 addCardTitle(transaction.optString("transaction_code").ifBlank { "عملية تموين" })
@@ -855,9 +954,57 @@ class CompanyAdminActivity : AppCompatActivity() {
         else -> status.ifBlank { "غير محدد" }
     }
 
+    private fun toggleEntityStatus(path: String, nextStatus: String, successMessage: String) {
+        api.patch(path, JSONObject().put("status", nextStatus)) { result ->
+            if (!result.isSuccess) {
+                showError(result.message)
+                return@patch
+            }
+            Toast.makeText(this, successMessage, Toast.LENGTH_SHORT).show()
+            loadSection()
+        }
+    }
+
+    private fun showResetDriverPinDialog(driverId: Int, driverName: String) {
+        val form = createFormContainer()
+        val pinInput = addFormInput(
+            form,
+            "كود PIN الجديد (4 إلى 6 أرقام)",
+            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        ).apply {
+            filters = arrayOf(android.text.InputFilter.LengthFilter(6))
+        }
+        val formError = formErrorView(form)
+        val dialog = createFormDialog("إعادة تعيين PIN — ${driverName.ifBlank { "سائق #$driverId" }}", form)
+        dialog.setOnShowListener {
+            val saveButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            saveButton.setOnClickListener {
+                val pin = pinInput.text.toString()
+                if (!pin.matches(Regex("^\\d{4,6}$"))) {
+                    showFormError(formError, "كود PIN يجب أن يتكون من 4 إلى 6 أرقام")
+                    return@setOnClickListener
+                }
+                saveButton.isEnabled = false
+                saveButton.text = "جاري الحفظ..."
+                api.patch("/company/drivers/$driverId/reset-pin", JSONObject().put("pin", pin)) { result ->
+                    if (result.isSuccess) {
+                        dialog.dismiss()
+                        Toast.makeText(this, "تم تحديث كود PIN وفك قفل السائق", Toast.LENGTH_SHORT).show()
+                        loadSection()
+                        return@patch
+                    }
+                    saveButton.isEnabled = true
+                    saveButton.text = "حفظ"
+                    showFormError(formError, result.message)
+                }
+            }
+        }
+        dialog.show()
+    }
+
     private fun billingLabel(type: String): String = when (type.lowercase(Locale.ROOT)) {
         "prepaid" -> "مسبق الدفع"
-        "credit" -> "آجل"
+        "credit", "postpaid" -> "آجل"
         else -> type.ifBlank { "غير محدد" }
     }
 

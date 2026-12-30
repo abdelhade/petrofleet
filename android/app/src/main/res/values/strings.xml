@@ -2,5 +2,5 @@
 <resources>
     <string name="brand_title">PETROFLEET</string>
     <string name="station_subtitle">إدارة الأسطول والتموين • URCA</string>
-    <string name="default_server_url">http://10.0.2.2:8000</string>
+    <string name="default_server_url">https://petro.erplok.com</string>
 </resources>

@@ -246,6 +246,18 @@
 <body>
   <nav class="app-row" aria-label="تحميل تطبيقات أندرويد">
     <div class="app-item">
+      <a href="{{ route('download.all-app') }}"
+        class="app-icon"
+        style="background:#0047AB;"
+        download="petrofleet-all.apk"
+        aria-label="تحميل التطبيق الموحّد"
+        title="تحميل التطبيق الموحّد (كل الصلاحيات)">
+        <i data-lucide="download"></i>
+      </a>
+      <span class="app-label">التطبيق الموحّد</span>
+      <span class="app-version">v1.3.0</span>
+    </div>
+    <div class="app-item">
       <a href="{{ route('download.manager-app') }}"
         class="app-icon"
         download="petrofleet-manager.apk"
@@ -254,7 +266,7 @@
         <i data-lucide="download"></i>
       </a>
       <span class="app-label">تطبيق المدير</span>
-      <span class="app-version">v1.2.0</span>
+      <span class="app-version">v1.3.0</span>
     </div>
     <div class="app-item">
       <a href="{{ route('download.worker-app') }}"
@@ -265,7 +277,7 @@
         <i data-lucide="download"></i>
       </a>
       <span class="app-label">تطبيق العامل</span>
-      <span class="app-version">v1.2.0</span>
+      <span class="app-version">v1.3.0</span>
     </div>
     <div class="app-item">
       <a href="{{ route('download.company-app') }}"
@@ -276,7 +288,7 @@
         <i data-lucide="download"></i>
       </a>
       <span class="app-label">تطبيق مدير الشركة</span>
-      <span class="app-version">v1.2.0</span>
+      <span class="app-version">v1.3.0</span>
     </div>
   </nav>
 
