@@ -43,7 +43,7 @@ class DriverActivity : AppCompatActivity() {
 
         session = SessionStore(this)
         if (session.token.isNullOrBlank() ||
-            !AppKind.isWorker ||
+            !AppKind.allowsDriverScreen ||
             !(session.userJson?.optString("role") == "driver" || AppKind.hasAnyRole(session.userJson, "driver"))
         ) {
             session.clearAuth()

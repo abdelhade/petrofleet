@@ -81,7 +81,11 @@ class LoginActivity : AppCompatActivity() {
         val demoPrimary = findViewById<Button>(R.id.btnDemoFill)
         val demoSecondary = findViewById<Button>(R.id.btnDemoCompanyFill)
 
-        if (AppKind.isWorker) {
+        if (!BuildConfig.DEBUG) {
+            layoutDemoButtons.visibility = View.GONE
+        }
+
+        if (AppKind.isWorker || AppKind.isAll) {
             demoPrimary.text = "تعبئة حساب العامل التجريبي (worker)"
             demoSecondary.text = "تعبئة حساب عامل المحطة التجريبي"
             return
@@ -201,11 +205,11 @@ class LoginActivity : AppCompatActivity() {
     }
 
     private fun setLoginMode(driver: Boolean) {
-        if (!AppKind.isWorker) return
+        if (!AppKind.allowsDriverScreen) return
         isDriverLogin = driver
         layoutStaffCredentials.visibility = if (driver) View.GONE else View.VISIBLE
         layoutDriverCredentials.visibility = if (driver) View.VISIBLE else View.GONE
-        layoutDemoButtons.visibility = if (driver) View.GONE else View.VISIBLE
+        layoutDemoButtons.visibility = if (driver || !BuildConfig.DEBUG) View.GONE else View.VISIBLE
         btnLogin.text = if (driver) "دخول السائق" else "دخول"
         btnStaffMode.setBackgroundResource(if (driver) R.drawable.bg_btn_muted else R.drawable.bg_btn_cobalt)
         btnDriverMode.setBackgroundResource(if (driver) R.drawable.bg_btn_cobalt else R.drawable.bg_btn_muted)

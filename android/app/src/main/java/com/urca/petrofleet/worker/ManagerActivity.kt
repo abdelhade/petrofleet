@@ -14,6 +14,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
@@ -45,6 +46,27 @@ class ManagerActivity : AppCompatActivity() {
     private var requestVersion = 0
     private var reportTable: ReportTable? = null
     private var pendingExport: ByteArray? = null
+
+    private val exportReportLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val bytes = pendingExport
+        pendingExport = null
+        if (result.resultCode != RESULT_OK || bytes == null) return@registerForActivityResult
+        val uri = result.data?.data
+        if (uri == null) {
+            showError("لم يتم اختيار مكان لحفظ الملف")
+            return@registerForActivityResult
+        }
+        try {
+            val output = contentResolver.openOutputStream(uri)
+                ?: throw java.io.IOException("تعذر فتح الملف للكتابة")
+            output.use { it.write(bytes) }
+            android.widget.Toast.makeText(this, "تم حفظ التقرير بنجاح", android.widget.Toast.LENGTH_SHORT).show()
+        } catch (error: Exception) {
+            showError("تعذر حفظ التقرير: ${error.localizedMessage ?: "خطأ في الملف"}")
+        }
+    }
     private var txSearchQuery: String = ""
     private var companiesCache: List<Pair<Int, String>> = emptyList()
     private var selectedStatementCompanyId: Int? = null
@@ -351,37 +373,11 @@ class ManagerActivity : AppCompatActivity() {
             putExtra(Intent.EXTRA_TITLE, "petrofleet-manager-report.$extension")
         }
         try {
-            startActivityForResult(intent, REPORT_EXPORT_REQUEST)
+            exportReportLauncher.launch(intent)
         } catch (error: Exception) {
             pendingExport = null
             showError("تعذر فتح نافذة حفظ الملف: ${error.localizedMessage ?: "غير متاحة"}")
         }
-    }
-
-    @Deprecated("Use the document creation activity result API")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REPORT_EXPORT_REQUEST) return
-        val bytes = pendingExport
-        pendingExport = null
-        if (resultCode != RESULT_OK || bytes == null) return
-        val uri = data?.data
-        if (uri == null) {
-            showError("لم يتم اختيار مكان لحفظ الملف")
-            return
-        }
-        try {
-            val output = contentResolver.openOutputStream(uri)
-                ?: throw java.io.IOException("تعذر فتح الملف للكتابة")
-            output.use { it.write(bytes) }
-            android.widget.Toast.makeText(this, "تم حفظ التقرير بنجاح", android.widget.Toast.LENGTH_SHORT).show()
-        } catch (error: Exception) {
-            showError("تعذر حفظ التقرير: ${error.localizedMessage ?: "خطأ في الملف"}")
-        }
-    }
-
-    private companion object {
-        const val REPORT_EXPORT_REQUEST = 4202
     }
 
     private fun pathFor(section: Section): String = when (section) {

@@ -1445,9 +1445,9 @@ class SuperAdminController extends Controller
 
             if ($role === null) {
                 $user->syncRoles([]);
-                $user->syncPermissions($directPermissions);
+                $user->syncPermissions($this->expandLegacyPermissions($directPermissions));
             } elseif ($directPermissions !== []) {
-                $user->syncPermissions($directPermissions);
+                $user->syncPermissions($this->expandLegacyPermissions($directPermissions));
             }
 
             AuditService::record(
@@ -1558,7 +1558,7 @@ class SuperAdminController extends Controller
             }
 
             if ($permissionsSubmitted) {
-                $user->syncPermissions($directPermissions);
+                $user->syncPermissions($this->expandLegacyPermissions($directPermissions));
             } elseif ($roleSubmitted && $role !== null) {
                 $user->syncPermissions([]);
             }
@@ -1581,6 +1581,58 @@ class SuperAdminController extends Controller
         });
 
         return response()->json(['success' => true, 'message' => 'تم تحديث المستخدم بنجاح']);
+    }
+
+    /**
+     * Map new CRUD permissions to the legacy permissions still checked by
+     * API middleware and older Android app builds.
+     */
+    private function expandLegacyPermissions(array $permissions): array
+    {
+        if ($permissions === []) {
+            return [];
+        }
+
+        $map = [
+            'dashboard.view'      => ['company.manage'],
+            'companies.view'      => ['company.manage'],
+            'companies.edit'      => ['company.manage'],
+            'stations.view'       => ['station.manage'],
+            'stations.create'     => ['station.manage'],
+            'stations.edit'       => ['station.manage'],
+            'shifts.view'         => ['worker.operate'],
+            'shifts.create'       => ['worker.operate'],
+            'shifts.edit'         => ['worker.operate'],
+            'vehicles.view'       => ['vehicle.manage'],
+            'vehicles.create'     => ['vehicle.manage'],
+            'vehicles.edit'       => ['vehicle.manage'],
+            'vehicles.delete'     => ['vehicle.manage'],
+            'drivers.view'        => ['driver.manage'],
+            'drivers.create'      => ['driver.manage'],
+            'drivers.edit'        => ['driver.manage'],
+            'drivers.delete'      => ['driver.manage'],
+            'fuel_types.view'     => ['fuel.manage'],
+            'fuel_types.edit'     => ['fuel.manage'],
+            'transactions.view'   => ['transaction.view'],
+            'transactions.create' => ['worker.operate'],
+            'transactions.delete' => ['transaction.reverse'],
+            'reports.view'        => ['report.view', 'ledger.view'],
+            'audit_logs.view'     => ['audit.view'],
+        ];
+
+        $expanded = $permissions;
+        foreach ($permissions as $perm) {
+            if (isset($map[$perm])) {
+                foreach ($map[$perm] as $legacy) {
+                    $expanded[] = $legacy;
+                }
+            }
+        }
+
+        $expanded = array_values(array_unique($expanded));
+        $existing = \Spatie\Permission\Models\Permission::whereIn('name', $expanded)->pluck('name')->all();
+
+        return $existing;
     }
 
     public function archivedUsers()

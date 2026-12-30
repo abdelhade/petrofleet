@@ -41,6 +41,10 @@ class ApiClient(private val session: SessionStore) {
         request("POST", path, payload, callback)
     }
 
+    fun patch(path: String, payload: JSONObject?, callback: (ApiResult) -> Unit) {
+        request("PATCH", path, payload, callback)
+    }
+
     fun postMultipart(
         path: String,
         fields: Map<String, String>,

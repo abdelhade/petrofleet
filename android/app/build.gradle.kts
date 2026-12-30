@@ -19,8 +19,8 @@ android {
         applicationId = "com.urca.petrofleet.worker"
         minSdk = 24
         targetSdk = 34
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -50,6 +50,14 @@ android {
             resValue("string", "login_app_label", "تطبيق مدير الشركة")
             resValue("string", "login_username_hint", "alnoor_admin")
             buildConfigField("String", "APP_KIND", "\"company\"")
+        }
+        create("unified") {
+            dimension = "kind"
+            applicationId = "com.urca.petrofleet.app"
+            resValue("string", "app_name", "PETROFLEET")
+            resValue("string", "login_app_label", "تطبيق PetroFleet الموحّد")
+            resValue("string", "login_username_hint", "اسم المستخدم (عامل / مدير / شركة)")
+            buildConfigField("String", "APP_KIND", "\"all\"")
         }
     }
 
