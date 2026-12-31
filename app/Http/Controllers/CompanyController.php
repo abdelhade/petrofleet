@@ -82,7 +82,7 @@ class CompanyController extends Controller
     {
         $companyId = $request->tenant_company_id;
 
-        $vehicles = Vehicle::with(['fuelType', 'nfcTag', 'whitelistedDrivers:id,name,company_id'])
+        $vehicles = Vehicle::with(['company:id,name', 'fuelType', 'nfcTag', 'whitelistedDrivers:id,name,company_id'])
             ->where('company_id', $companyId)
             ->withSum(['transactions as consumed_month_liters' => function ($q) {
                 $q->whereMonth('created_at', now()->month)
@@ -94,6 +94,7 @@ class CompanyController extends Controller
             ->map(function ($v) {
                 return [
                     'id' => $v->id,
+                    'company_name' => $v->company?->name,
                     'plate_number' => $v->plate_number,
                     'model' => $v->model,
                     'fuel_type_id' => $v->fuel_type_id,

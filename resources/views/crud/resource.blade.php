@@ -289,6 +289,12 @@
             <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
             <span>تحديث</span>
           </button>
+          @if(($resource ?? null) === 'vehicles')
+            <button class="button" id="print-all-qr-btn" type="button" onclick="printVisibleVehiclesQr()" title="طباعة باركود جميع المركبات الظاهرة" style="background:#111827;color:#fff;border:1px solid #111827;display:inline-flex;align-items:center;gap:6px;cursor:pointer">
+              <i class="fa-solid fa-qrcode" aria-hidden="true"></i>
+              <span>طباعة كل الباركودات</span>
+            </button>
+          @endif
           @if(request()->is('admin/*'))
             <button class="table-export-icon table-export-icon--excel" id="export-excel" type="button" title="تصدير ملف Excel" aria-label="تصدير ملف Excel">
               <i class="fa-solid fa-file-excel" aria-hidden="true"></i>
@@ -712,7 +718,10 @@ function filterAndRender(){
   renderTable(c,filtered);
 }
 
+let visibleRows = [];
+
 function renderTable(c,data){
+  visibleRows = Array.isArray(data) ? data : [];
   const canEdit=Boolean(!IS_ARCHIVED&&c.update&&c.fields.length);
   const canDelete=Boolean(c.delete);
   const canArchiveCompany=RESOURCE==='companies'&&!IS_ARCHIVED;
@@ -725,6 +734,7 @@ function renderTable(c,data){
     <tr>${c.columns.map(k=>`<td>${displayValue(r,k)}</td>`).join('')}
     <td><div class="action-icon-group"><button class="action-icon-button action-icon-button--view" type="button" onclick="viewRow(${i})" title="عرض" aria-label="عرض"><i class="fa-solid fa-eye" aria-hidden="true"></i></button>
     ${canEdit?`<button class="action-icon-button action-icon-button--edit" type="button" onclick="editRow(${i})" title="تعديل" aria-label="تعديل"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></button>`:''}
+    ${RESOURCE==='vehicles'&&r.qr_payload?`<button class="action-icon-button action-icon-button--view" type="button" onclick="printVehicleQrById(${r.id})" title="طباعة QR" aria-label="طباعة QR" style="color:#0047AB;background:#eff6ff;border-color:#bfdbfe"><i class="fa-solid fa-qrcode" aria-hidden="true"></i></button>`:''}
     ${canDelete?`<button class="action-icon-button action-icon-button--delete" type="button" onclick="deleteRow(${i})" title="حذف" aria-label="حذف"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>`:''}
     ${canArchiveCompany?`<button class="action-icon-button action-icon-button--delete" type="button" onclick="archiveCompany(${i})" title="حذف الشركة إلى الأرشيف" aria-label="حذف الشركة إلى الأرشيف"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>`:''}
     ${canArchiveUser?`<button class="action-icon-button action-icon-button--delete" type="button" onclick="archiveUser(${i})" title="حذف المستخدم إلى الأرشيف" aria-label="حذف المستخدم إلى الأرشيف"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>`:''}
@@ -1055,6 +1065,100 @@ async function forceDeleteCompany(index){
   }catch(error){showMessage(error.message,false)}
 }
 
+function getBarcodePrintPreset(){
+  const sizeKey=localStorage.getItem('petrofleet_barcode_size')==='40x58'?'40x58':'38x50';
+  return sizeKey==='40x58'
+    ?{key:'40x58',w:'40mm',h:'58mm',qr:'34mm',qrPx:520,title:'7.5pt',plate:'10.5pt',meta:'6.5pt',pad:'2.5mm',gap:'1.8mm'}
+    :{key:'38x50',w:'38mm',h:'50mm',qr:'30mm',qrPx:480,title:'6.5pt',plate:'9.5pt',meta:'6pt',pad:'2mm',gap:'1.4mm'};
+}
+
+async function openQrPrintWindow(targetRows,titleText){
+  if(!window.PetroFleetQRCode){
+    showMessage('مكتبة إنشاء رمز QR غير جاهزة حالياً',false);
+    return;
+  }
+  const printable=(targetRows||[]).filter(r=>r&&r.qr_payload);
+  if(!printable.length){
+    showMessage('لا توجد مركبات ظاهرة تحتوي على رمز QR للطباعة',false);
+    return;
+  }
+  const preset=getBarcodePrintPreset();
+  try{
+    const items=[];
+    for(const row of printable){
+      const offscreen=document.createElement('canvas');
+      await window.PetroFleetQRCode.toCanvas(offscreen,row.qr_payload,{
+        width:preset.qrPx,
+        margin:0,
+        errorCorrectionLevel:'M',
+        color:{dark:'#000000',light:'#FFFFFF'}
+      });
+      items.push({
+        dataUrl:offscreen.toDataURL('image/png'),
+        plate:row.plate_number||'—',
+        company:row.company_name||''
+      });
+    }
+    const w=window.open('','_blank','width=420,height=560');
+    if(!w){
+      showMessage('يرجى السماح بالنوافذ المنبثقة للطباعة',false);
+      return;
+    }
+    const labelsHtml=items.map(item=>`
+      <div class="label">
+        <div class="brand">PETROFLEET</div>
+        <img class="qr" src="${item.dataUrl}" alt="QR ${escapeHtml(item.plate)}">
+        <div class="plate">${escapeHtml(item.plate)}</div>
+        ${item.company?`<div class="company">${escapeHtml(item.company)}</div>`:''}
+      </div>`).join('');
+    w.document.write(`<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="UTF-8">
+      <title>${escapeHtml(titleText)}</title>
+      <style>
+        @page{size:${preset.w} ${preset.h};margin:0}
+        *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+        html,body{margin:0;padding:0;width:${preset.w};background:#fff;color:#000;font-family:Arial,"Segoe UI",Tahoma,sans-serif}
+        .label{width:${preset.w};height:${preset.h};padding:${preset.pad};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${preset.gap};text-align:center;overflow:hidden;page-break-inside:avoid;break-inside:avoid;page-break-after:always;break-after:page}
+        .label:last-child{page-break-after:auto;break-after:auto}
+        .brand{font-size:${preset.title};font-weight:900;letter-spacing:.08em;color:#000;direction:ltr;line-height:1}
+        .qr{width:${preset.qr};height:${preset.qr};display:block;image-rendering:pixelated}
+        .plate{font-size:${preset.plate};font-weight:900;line-height:1.15;max-width:100%;word-break:break-word;color:#000}
+        .company{font-size:${preset.meta};font-weight:800;color:#000;line-height:1.15;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      </style></head>
+      <body>${labelsHtml}
+      <script>
+        (function(){
+          var imgs=Array.prototype.slice.call(document.images);
+          var done=function(){setTimeout(function(){window.focus();window.print();},80);};
+          var left=imgs.length;
+          if(!left){done();return;}
+          imgs.forEach(function(img){
+            if(img.complete){if(--left===0)done();}
+            else{img.onload=img.onerror=function(){if(--left===0)done();};}
+          });
+          window.onafterprint=function(){window.close();};
+        })();
+      <\/script></body></html>`);
+    w.document.close();
+  }catch(err){
+    console.error('QR print error',err);
+    showMessage(`تعذر طباعة رمز QR: ${err.message}`,false);
+  }
+}
+
+function printVehicleQrByRow(row){
+  return openQrPrintWindow([row],`QR — ${row?.plate_number||''}`);
+}
+
+function printVisibleVehiclesQr(){
+  if(RESOURCE!=='vehicles')return;
+  return openQrPrintWindow(visibleRows,`QR المركبات (${visibleRows.length})`);
+}
+
+function printVehicleQrById(id){
+  const row=rows.find(r=>String(r.id)===String(id));
+  if(row)printVehicleQrByRow(row);
+}
+
 function viewRow(index){
   const row=rows[index];
   if(!row)return;
@@ -1112,19 +1216,7 @@ function viewRow(index){
           await window.PetroFleetQRCode.toCanvas(canvas,row.qr_payload,{width:200,margin:2});
           const dataUrl=canvas.toDataURL('image/png');
           document.getElementById('veh-qr-dl').href=dataUrl;
-          document.getElementById('veh-qr-print')?.addEventListener('click',()=>{
-            const w=window.open('','_blank','width=400,height=500');
-            w.document.write(`<!DOCTYPE html><html dir="rtl"><head><meta charset="UTF-8">
-              <title>QR — ${escapeHtml(row.plate_number)}</title>
-              <style>body{margin:0;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;font-family:Arial,sans-serif;gap:12px}
-              img{border:1px solid #e5e7eb;border-radius:10px} h2{margin:0;font-size:16px} p{margin:0;font-size:12px;color:#6b7280}</style></head>
-              <body onload="window.print();window.close()">
-                <img src="${dataUrl}" width="200" height="200">
-                <h2>${escapeHtml(row.plate_number)}</h2>
-                <p>${escapeHtml(row.model||'')}${row.company_name?' · '+escapeHtml(row.company_name):''}</p>
-              </body></html>`);
-            w.document.close();
-          });
+          document.getElementById('veh-qr-print')?.addEventListener('click',()=>printVehicleQrByRow(row));
         }catch(err){console.error('QR error',err)}
       });
     }
