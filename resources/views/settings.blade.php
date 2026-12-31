@@ -230,6 +230,12 @@
           <i data-lucide="bell"></i>
           <span>الجلسات والإشعارات</span>
         </button>
+        @if($currentUser?->hasRole('super_admin'))
+        <button class="settings-tab" type="button" role="tab" aria-selected="false" data-tab="barcode">
+          <i data-lucide="qr-code"></i>
+          <span>طباعة الباركود</span>
+        </button>
+        @endif
       </div>
 
       {{-- ── Tab 1: Profile ── --}}
@@ -435,6 +441,61 @@
           </div>
         </article>
       </section>
+
+      @if($currentUser?->hasRole('super_admin'))
+      {{-- ── Tab 4: Barcode Printing ── --}}
+      <section class="settings-panel" id="panel-barcode" role="tabpanel">
+        <article class="s-card">
+          <div class="s-card-head">
+            <div>
+              <h2 class="s-card-title"><i data-lucide="qr-code"></i><span>طباعة الباركود</span></h2>
+              <p class="s-card-desc">اختر مقاس استيكر طباعة رمز QR للمركبات.</p>
+            </div>
+          </div>
+
+          <form id="barcode-form" class="form-grid">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
+              <label style="display:flex;align-items:center;gap:12px;padding:14px 16px;border:1.5px solid #e5e7eb;border-radius:12px;background:#fff;cursor:pointer;transition:border-color .15s,background .15s" class="barcode-option" data-size="38x50">
+                <input type="radio" name="barcode_size" value="38x50" style="width:18px;height:18px;accent-color:#0047AB;flex-shrink:0">
+                <div>
+                  <div style="font-size:15px;font-weight:900;color:#111827;direction:ltr;text-align:right">38 × 50 mm</div>
+                  <div style="font-size:12px;color:#6b7280;margin-top:2px">عرض 38 مم × ارتفاع 50 مم</div>
+                </div>
+              </label>
+
+              <label style="display:flex;align-items:center;gap:12px;padding:14px 16px;border:1.5px solid #e5e7eb;border-radius:12px;background:#fff;cursor:pointer;transition:border-color .15s,background .15s" class="barcode-option" data-size="40x58">
+                <input type="radio" name="barcode_size" value="40x58" style="width:18px;height:18px;accent-color:#0047AB;flex-shrink:0">
+                <div>
+                  <div style="font-size:15px;font-weight:900;color:#111827;direction:ltr;text-align:right">40 × 58 mm</div>
+                  <div style="font-size:12px;color:#6b7280;margin-top:2px">عرض 40 مم × ارتفاع 58 مم</div>
+                </div>
+              </label>
+            </div>
+
+            <div id="barcode-preview-wrap" style="padding:14px;border:1px dashed #d1d5db;border-radius:12px;background:#f9fafb;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap">
+              <div>
+                <div style="font-size:13px;font-weight:800;color:#111827">معاينة مقاس الاستيكر المحدد</div>
+                <div id="barcode-preview-dims" style="font-size:12px;color:#6b7280;margin-top:4px;direction:ltr;text-align:right">38 × 50 mm · QR 30×30 mm</div>
+              </div>
+              <div id="barcode-preview-box" style="width:76px;height:100px;background:#fff;border:1.5px solid #111827;border-radius:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:4px">
+                <div style="font-size:6px;font-weight:900;letter-spacing:.08em;direction:ltr">PETROFLEET</div>
+                <div id="barcode-preview-qr" style="width:52px;height:52px;border:2px solid #111827;border-radius:2px;background:repeating-conic-gradient(#111827 0% 25%,#fff 0% 50%) 50%/10px 10px"></div>
+                <div style="font-size:7px;font-weight:900;color:#111827;line-height:1.1">أ ب ج 123</div>
+                <div style="font-size:6px;font-weight:700;color:#374151;line-height:1.1">اسم الشركة</div>
+              </div>
+            </div>
+
+            <div class="btn-row">
+              <button id="btn-save-barcode" class="s-btn s-btn--primary" type="submit">
+                <i data-lucide="save"></i>
+                <span>حفظ المقاس</span>
+              </button>
+            </div>
+            <div id="barcode-feedback"></div>
+          </form>
+        </article>
+      </section>
+      @endif
     </main>
   </div>
 </div>
@@ -734,6 +795,57 @@ async function handleLogout(e) {
   localStorage.removeItem('petrofleet_token');
   e.target.submit();
 }
+
+// ── Barcode Print Size ──
+(function initBarcodeSettings() {
+  const form = document.getElementById('barcode-form');
+  if (!form) return;
+  const STORAGE_KEY = 'petrofleet_barcode_size';
+  const saved = localStorage.getItem(STORAGE_KEY) === '40x58' ? '40x58' : '38x50';
+
+  function syncStyles(selected) {
+    document.querySelectorAll('.barcode-option').forEach(opt => {
+      const active = opt.dataset.size === selected;
+      opt.style.borderColor = active ? '#0047AB' : '#e5e7eb';
+      opt.style.background = active ? '#eff6ff' : '#fff';
+      const radio = opt.querySelector('input[type="radio"]');
+      if (radio) radio.checked = active;
+    });
+    const dims = document.getElementById('barcode-preview-dims');
+    const box = document.getElementById('barcode-preview-box');
+    const qr = document.getElementById('barcode-preview-qr');
+    if (dims && box && qr) {
+      if (selected === '40x58') {
+        dims.textContent = '40 × 58 mm · QR 34×34 mm · Margin 0';
+        box.style.width = '80px';
+        box.style.height = '116px';
+        qr.style.width = '60px';
+        qr.style.height = '60px';
+      } else {
+        dims.textContent = '38 × 50 mm · QR 30×30 mm · Margin 0';
+        box.style.width = '76px';
+        box.style.height = '100px';
+        qr.style.width = '52px';
+        qr.style.height = '52px';
+      }
+    }
+  }
+
+  syncStyles(saved);
+
+  form.querySelectorAll('input[name="barcode_size"]').forEach(radio => {
+    radio.addEventListener('change', () => syncStyles(radio.value));
+  });
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const chosen = form.querySelector('input[name="barcode_size"]:checked')?.value === '40x58' ? '40x58' : '38x50';
+    localStorage.setItem(STORAGE_KEY, chosen);
+    const label = chosen === '40x58' ? '40 × 58 مم' : '38 × 50 مم';
+    setFeedback('barcode-feedback', `تم حفظ مقاس طباعة الباركود (${label}) بنجاح`, 'green');
+    showToast(`تم حفظ المقاس: ${label}`, true);
+  });
+})();
 
 if (window.lucide) lucide.createIcons();
 loadProfile();
